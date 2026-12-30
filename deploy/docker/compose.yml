@@ -1,0 +1,67 @@
+name: course-platform
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: course_platform
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Set a separate database administrator password}
+      APP_DB_PASSWORD: ${DB_PASSWORD:?Set the application database password}
+    command: [postgres, -c, shared_buffers=64MB, -c, work_mem=2MB, -c, maintenance_work_mem=32MB, -c, max_connections=20]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../postgres/01-app-role.sh:/docker-entrypoint-initdb.d/01-app-role.sh:ro
+    networks: [data]
+    mem_limit: 512m
+    mem_reservation: 320m
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging: &logging
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+  server:
+    build: {context: ../.., dockerfile: deploy/docker/server.Dockerfile}
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/course_platform
+      DB_USER: course_app
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      SERVER_ADDRESS: 0.0.0.0
+      COOKIE_SECURE: "true"
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx256m -Xss512k -XX:MaxDirectMemorySize=64m
+      BOOTSTRAP_ADMIN_ENABLED: ${BOOTSTRAP_ADMIN_ENABLED:-false}
+      BOOTSTRAP_ADMIN_USER: ${BOOTSTRAP_ADMIN_USER:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    networks: [edge, data]
+    read_only: true
+    tmpfs: ["/tmp:size=96m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    pids_limit: 128
+    logging: *logging
+  web:
+    build: {context: ../.., dockerfile: deploy/docker/web.Dockerfile}
+    restart: unless-stopped
+    depends_on: [server]
+    ports: ["127.0.0.1:${WEB_PORT:-8088}:8080"]
+    networks: [edge]
+    read_only: true
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    pids_limit: 32
+    logging: *logging
+volumes:
+  postgres-data:
+networks:
+  edge:
+  data:
+    internal: true

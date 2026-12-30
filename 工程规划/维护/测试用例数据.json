@@ -1,0 +1,2344 @@
+[
+  {
+    "id": "TC-U-001",
+    "requirements": [
+      "U-01"
+    ],
+    "title": "教师注册与审核闭环",
+    "preconditions": "F-BASE，新增教师未注册",
+    "steps": [
+      "提交合法注册",
+      "尝试创建课程",
+      "管理员通过审核",
+      "重新登录建课"
+    ],
+    "expected": [
+      "审核前拒绝教学写入，审核后可创建",
+      "审核操作者与状态正确"
+    ],
+    "evidence": "检查app_user状态、审核事件和新增课程所有者",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-U-002",
+    "requirements": [
+      "U-01"
+    ],
+    "title": "公开申请管理员与重复登录名",
+    "preconditions": "已有teacher01登录名",
+    "steps": [
+      "注册请求加入ADMIN角色",
+      "再用已有登录名注册"
+    ],
+    "expected": [
+      "不能获得管理员角色",
+      "重复登录名返回明确字段错误，已有账号不变"
+    ],
+    "evidence": "检查user_role不存在新ADMIN，app_user数量未异常增加",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-U-003",
+    "requirements": [
+      "U-02"
+    ],
+    "title": "三类身份入口及菜单",
+    "preconditions": "F-BASE三类账号",
+    "steps": [
+      "分别独立登录",
+      "打开自己的主页",
+      "学生直接输入管理员路由"
+    ],
+    "expected": [
+      "菜单符合身份，未授权写接口403，管理员数据不能返回学生"
+    ],
+    "evidence": "检查浏览器网络响应和当前用户标识",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-U-004",
+    "requirements": [
+      "U-02"
+    ],
+    "title": "前导零学号登录",
+    "preconditions": "学号001001存在",
+    "steps": [
+      "用001001登录",
+      "用1001登录",
+      "查个人资料"
+    ],
+    "expected": [
+      "前导零保留，未存在的1001不能冒充001001"
+    ],
+    "evidence": "检查student_no及会话用户ID",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-U-005",
+    "requirements": [
+      "U-03"
+    ],
+    "title": "首次登录强制改密",
+    "preconditions": "新建学生must_change_password=true",
+    "steps": [
+      "初始密码登录",
+      "直接提交作业",
+      "完成改密再访问"
+    ],
+    "expected": [
+      "改密前敏感业务不可进行",
+      "改密后可进入授权业务"
+    ],
+    "evidence": "检查改密标记、密码摘要变化和会话更新",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-U-006",
+    "requirements": [
+      "U-03"
+    ],
+    "title": "错误旧密码和资料越权字段",
+    "preconditions": "普通学生已登录",
+    "steps": [
+      "错误旧密码改密",
+      "提交含role与studentNo的个人资料修改"
+    ],
+    "expected": [
+      "改密失败且原密码仍有效",
+      "受控字段不改变"
+    ],
+    "evidence": "检查摘要、user_role和学号保持原值",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-U-007",
+    "requirements": [
+      "U-04"
+    ],
+    "title": "禁用后旧会话失效",
+    "preconditions": "学生已有登录会话",
+    "steps": [
+      "管理员禁用",
+      "使用旧Cookie读取与写入",
+      "恢复账号后重新登录"
+    ],
+    "expected": [
+      "禁用后请求不再成功，恢复不复活原会话"
+    ],
+    "evidence": "检查credentialVersion、会话状态和账号审计",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-U-008",
+    "requirements": [
+      "U-04"
+    ],
+    "title": "重置密码后旧凭据无效",
+    "preconditions": "学生已登录且有历史提交",
+    "steps": [
+      "管理员重置",
+      "使用旧会话和旧密码",
+      "用新初始凭据登录"
+    ],
+    "expected": [
+      "旧凭据全部无效，新登录需改密，教学记录保留"
+    ],
+    "evidence": "检查历史提交数量和凭据版本",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-U-009",
+    "requirements": [
+      "U-02",
+      "U-03"
+    ],
+    "title": "登录退出与React缓存隔离",
+    "preconditions": "同一浏览器依次登录两个学生",
+    "steps": [
+      "学生1打开个人成绩",
+      "退出",
+      "学生2登录返回相同路由"
+    ],
+    "expected": [
+      "不闪现学生1内容，查询键和缓存按用户隔离"
+    ],
+    "evidence": "检查Query缓存、网络用户范围和页面录像",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-U-010",
+    "requirements": [
+      "U-02"
+    ],
+    "title": "缺少会话及CSRF的写请求",
+    "preconditions": "已有登录接口和一份可写任务",
+    "steps": [
+      "无Cookie写入",
+      "有Cookie但无CSRF令牌写入",
+      "正常令牌写入"
+    ],
+    "expected": [
+      "前两次分别拒绝认证或CSRF校验，只有合法请求可写"
+    ],
+    "evidence": "检查请求状态、数据库写入次数和错误码",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-C-001",
+    "requirements": [
+      "C-01"
+    ],
+    "title": "课程合法创建及组合唯一",
+    "preconditions": "teacher01已授权",
+    "steps": [
+      "创建code=CS101 term=T1",
+      "重复提交",
+      "改为term=T2创建"
+    ],
+    "expected": [
+      "相同代码学期不能重复，不同学期允许"
+    ],
+    "evidence": "检查course唯一键、两条合法课程和负责人",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-C-002",
+    "requirements": [
+      "C-01"
+    ],
+    "title": "课程必填长度和乐观锁",
+    "preconditions": "已有课程版本3",
+    "steps": [
+      "提交空名称",
+      "提交超长度介绍字段",
+      "两个页面用version3先后编辑"
+    ],
+    "expected": [
+      "非法字段拒绝，后写旧版本409且不覆盖先写内容"
+    ],
+    "evidence": "检查版本、最终字段及字段错误提示",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-C-003",
+    "requirements": [
+      "C-02"
+    ],
+    "title": "搜索分页与空结果",
+    "preconditions": "两门课程及多班级关联",
+    "steps": [
+      "按名称部分匹配",
+      "翻页",
+      "查询不存在名称",
+      "提交非法排序字段"
+    ],
+    "expected": [
+      "只在授权范围搜索，空结果可读，排序注入或非法字段被拒绝"
+    ],
+    "evidence": "核对响应total、items、课程归属",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-C-004",
+    "requirements": [
+      "C-02"
+    ],
+    "title": "课程历史聚合不串数据",
+    "preconditions": "course01和course02各有作业考试",
+    "steps": [
+      "打开course01详情",
+      "快速切course02",
+      "延迟旧请求返回"
+    ],
+    "expected": [
+      "大纲班级历史准确，旧响应不能覆盖当前课程"
+    ],
+    "evidence": "检查页面、查询键及响应courseId",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-C-005",
+    "requirements": [
+      "C-03"
+    ],
+    "title": "草稿开放和归档可见性",
+    "preconditions": "草稿课程及有效选课学生",
+    "steps": [
+      "学生读草稿",
+      "教师开放",
+      "学生读课程",
+      "合法归档后尝试发布"
+    ],
+    "expected": [
+      "草稿不可见，开放可见，归档只读且禁止新发布"
+    ],
+    "evidence": "检查状态转换与拒绝的发布记录",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-C-006",
+    "requirements": [
+      "C-03"
+    ],
+    "title": "活动任务阻止归档及发布竞争",
+    "preconditions": "课程有进行中考试、未截止作业，以及用于独立竞争测试的无阻塞开放课程和草稿任务",
+    "steps": [
+      "尝试归档有活动任务的课程，记录列出的阻塞对象并确认课程状态不变",
+      "推进至任务截止，保留一份待阅成绩或在途评测再归档，确认未完成事项仍阻止归档",
+      "完成评分、发布结果及全部在途任务后再次归档，确认成功且历史可查",
+      "对独立课程用屏障并发发起归档和草稿任务发布，分别控制归档先取得课程锁、发布先取得课程锁两种顺序",
+      "对作业、考试、实验各重复竞争测试，读取最终课程状态和发布记录；同时检查任务重新开放遵守相同行锁规则"
+    ],
+    "expected": [
+      "存在活动或待完成任务时列出阻塞原因、状态不变；条件全部满足后才能归档",
+      "归档先提交时发布被拒绝；发布先提交时归档被阻止；最终不得同时存在已归档课程及新发布活动任务"
+    ],
+    "evidence": "检查课程与各任务状态、事务锁顺序、发布记录和审计；分别保留两种竞争顺序证据",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-C-007",
+    "requirements": [
+      "C-04"
+    ],
+    "title": "删除保护与历史保留",
+    "preconditions": "一个空草稿和一个已有成绩课程",
+    "steps": [
+      "分别删除",
+      "查询原成绩和附件"
+    ],
+    "expected": [
+      "空草稿可删除，已有历史采用受控停用归档并保留记录"
+    ],
+    "evidence": "核对外键、提交、成绩、文件引用",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-C-008",
+    "requirements": [
+      "C-01",
+      "C-02"
+    ],
+    "title": "富文本清理与非所属教师访问",
+    "preconditions": "teacher02不拥有course01",
+    "steps": [
+      "保存含脚本及事件属性的介绍",
+      "学生查看",
+      "teacher02读取修改course01"
+    ],
+    "expected": [
+      "危险内容清理且不执行，未授权对象404，原课程未被修改"
+    ],
+    "evidence": "检查存储文本、浏览器执行及审计",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-CL-001",
+    "requirements": [
+      "CL-01"
+    ],
+    "title": "班级字段和年级分组",
+    "preconditions": "teacher01有管理权限",
+    "steps": [
+      "创建两个年级班级",
+      "筛选年级",
+      "打开详情"
+    ],
+    "expected": [
+      "班主任、年级、专业、成立时间及人数一致"
+    ],
+    "evidence": "核对teaching_class和列表分组",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-CL-002",
+    "requirements": [
+      "CL-01"
+    ],
+    "title": "非法年级与教师归属",
+    "preconditions": "存在teacher02及非法输入",
+    "steps": [
+      "缺班级名创建",
+      "提交不合法年级",
+      "关联无权操作的课程"
+    ],
+    "expected": [
+      "全部拒绝且不新增不完整班级关系"
+    ],
+    "evidence": "检查字段错误与course_class数量",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-CL-003",
+    "requirements": [
+      "CL-02"
+    ],
+    "title": "学号添加与重复添加",
+    "preconditions": "001001账号存在",
+    "steps": [
+      "按学号加入班级",
+      "重复加入",
+      "查询名单"
+    ],
+    "expected": [
+      "同一成员一条记录，保留前导零，人数只增加一次"
+    ],
+    "evidence": "检查class_member联合唯一和人数",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-CL-004",
+    "requirements": [
+      "CL-02"
+    ],
+    "title": "移除成员保留学习历史",
+    "preconditions": "成员已有作业考试和选课",
+    "steps": [
+      "移除班级成员",
+      "查账号、旧成绩和新任务名单"
+    ],
+    "expected": [
+      "成员退出，账号及历史保留，新发布按当前有效名单生成"
+    ],
+    "evidence": "检查成员状态、enrollment及历史记录",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-CL-005",
+    "requirements": [
+      "CL-03"
+    ],
+    "title": "CSV与XLSX合法导入预检",
+    "preconditions": "固定模板两个文件，10行合法",
+    "steps": [
+      "各自上传预检",
+      "未确认前查账号",
+      "查看预检结果"
+    ],
+    "expected": [
+      "两种格式预检正确，正式账号和成员不增加"
+    ],
+    "evidence": "检查import_job、import_row与app_user计数",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-CL-006",
+    "requirements": [
+      "CL-03"
+    ],
+    "title": "文件内错误行与前导零",
+    "preconditions": "包含空学号、重复学号和001001",
+    "steps": [
+      "上传并预检",
+      "尝试直接确认错误批次"
+    ],
+    "expected": [
+      "错误定位行列，前导零保留，有错批次禁止确认"
+    ],
+    "evidence": "检查没有正式账号写入及每行错误",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-CL-007",
+    "requirements": [
+      "CL-03"
+    ],
+    "title": "大小行数和文件伪装",
+    "preconditions": "准备超过5MB、501行及伪扩展名文件",
+    "steps": [
+      "逐一上传",
+      "检查失败后临时文件"
+    ],
+    "expected": [
+      "超限或格式不符拒绝，未解析为正式账号"
+    ],
+    "evidence": "检查413或参数错误，临时文件按策略回收",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-CL-008",
+    "requirements": [
+      "CL-04"
+    ],
+    "title": "整批事务回滚",
+    "preconditions": "合法预检后人为制造末行唯一冲突",
+    "steps": [
+      "确认导入",
+      "核对所有行账号成员选课"
+    ],
+    "expected": [
+      "发生冲突时整批回滚，无前几行部分成功"
+    ],
+    "evidence": "比较导入前后app_user、class_member、enrollment计数",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-CL-009",
+    "requirements": [
+      "CL-04"
+    ],
+    "title": "同任务重复确认",
+    "preconditions": "一份确认成功的10人名单",
+    "steps": [
+      "记录首次确认返回的任务ID、10人名单、幂等键与请求正文，统计确认后的账号及班级关联数量",
+      "以同一教师身份、同一幂等键和完全相同正文，通过并发屏障同时发送20次确认请求",
+      "收集全部响应，比较任务ID与首次结果，再读取导入任务状态和账号、班级关联数量"
+    ],
+    "expected": [
+      "返回原确认结果，账号和关联各只建立一次"
+    ],
+    "evidence": "检查唯一键、幂等记录和导入统计",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-CL-010",
+    "requirements": [
+      "CL-04"
+    ],
+    "title": "不同任务同学号并发导入",
+    "preconditions": "两份包含同一新学号的合法预检",
+    "steps": [
+      "屏障同时确认",
+      "失败方重新预检再确认"
+    ],
+    "expected": [
+      "最终仅一个账号和一套关联，冲突方有可恢复说明"
+    ],
+    "evidence": "检查唯一约束和失败事务回滚",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-CL-011",
+    "requirements": [
+      "CL-04"
+    ],
+    "title": "已有学生不改密码与姓名",
+    "preconditions": "已有学生的姓名摘要已记录",
+    "steps": [
+      "以同学号不同姓名导入",
+      "查看预检并确认允许的关联"
+    ],
+    "expected": [
+      "身份冲突需要处理，不能静默覆盖原姓名和密码"
+    ],
+    "evidence": "对比app_user字段及新增关联",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-CL-012",
+    "requirements": [
+      "CL-02",
+      "CL-04"
+    ],
+    "title": "任务名单快照及跨课程导入",
+    "preconditions": "任务发布后改班级；teacher02试导course01",
+    "steps": [
+      "追加班级学生",
+      "查看已发任务名单",
+      "执行越权预检确认"
+    ],
+    "expected": [
+      "旧名单不自动变，越权请求404或403，无跨课程新账号关联"
+    ],
+    "evidence": "核对任务名单修订和课程关系",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-HW-001",
+    "requirements": [
+      "HW-01"
+    ],
+    "title": "多班级发布名单去重",
+    "preconditions": "F-BASE同一学生在两个目标班级出现",
+    "steps": [
+      "发布作业至两个班级",
+      "查应交名单"
+    ],
+    "expected": [
+      "同一学生只出现一次，名单来自有效选课交集"
+    ],
+    "evidence": "检查assignment_recipient联合唯一及人数",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-HW-002",
+    "requirements": [
+      "HW-01"
+    ],
+    "title": "草稿非法时间和跨课程班级",
+    "preconditions": "teacher01创建course01作业",
+    "steps": [
+      "开放晚于截止",
+      "选class03",
+      "学生读未发布作业"
+    ],
+    "expected": [
+      "非法发布拒绝，草稿对学生不可见"
+    ],
+    "evidence": "检查状态不变、无名单半成品",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-HW-003",
+    "requirements": [
+      "HW-02"
+    ],
+    "title": "文本附件提交与刷新",
+    "preconditions": "学生在有效窗口，合法附件",
+    "steps": [
+      "上传绑定附件",
+      "提交文本",
+      "刷新查询"
+    ],
+    "expected": [
+      "正文附件真实保存，可下载且属于本人授权任务"
+    ],
+    "evidence": "检查submission、file绑定和摘要",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-HW-004",
+    "requirements": [
+      "HW-02"
+    ],
+    "title": "重复请求与真正重交",
+    "preconditions": "学生提交成功版本1",
+    "steps": [
+      "同键重放",
+      "同键不同内容",
+      "新键主动重交"
+    ],
+    "expected": [
+      "重放返回版本1，同键异内容409，新请求生成版本2"
+    ],
+    "evidence": "核对版本数、正文和幂等摘要",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-HW-005",
+    "requirements": [
+      "HW-02"
+    ],
+    "title": "截止毫秒边界",
+    "preconditions": "F-TIME固定窗口",
+    "steps": [
+      "在可注入服务端Clock的测试环境建立固定开放与截止时间，为四个边界请求分别准备独立幂等键",
+      "将Clock设为开放前1ms后提交，再设为开放时刻提交，分别记录响应与数据库版本数",
+      "将Clock设为截止前1ms后提交，再设为截止时刻提交，分别记录响应与数据库版本数",
+      "比较四次结果，检查成功记录的submitted_at使用服务端时间，失败请求没有新增版本；测试结束恢复Clock"
+    ],
+    "expected": [
+      "仅窗口内成功，截止时拒绝，失败请求不新增版本"
+    ],
+    "evidence": "核对服务端Clock与submitted_at",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-HW-006",
+    "requirements": [
+      "HW-02"
+    ],
+    "title": "附件越权及类型大小",
+    "preconditions": "另一个学生的fileId及超限附件",
+    "steps": [
+      "绑定他人文件",
+      "上传超10MB",
+      "上传危险类型"
+    ],
+    "expected": [
+      "全部拒绝，不产生可读的非法文件绑定"
+    ],
+    "evidence": "检查响应、file_asset及业务关联",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-HW-007",
+    "requirements": [
+      "HW-03"
+    ],
+    "title": "评分范围和发布可见性",
+    "preconditions": "当前有效提交待批改",
+    "steps": [
+      "评分-1、101、0、100",
+      "发布前学生查看",
+      "正式发布"
+    ],
+    "expected": [
+      "越界拒绝，0和100有效，发布前不返回成绩"
+    ],
+    "evidence": "检查numeric值、状态和学生DTO",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-HW-008",
+    "requirements": [
+      "HW-03"
+    ],
+    "title": "旧版本成绩与重交后重批",
+    "preconditions": "F-HW旧版80分已发布",
+    "steps": [
+      "教师重开放",
+      "学生提交新版",
+      "教师查看当前评分"
+    ],
+    "expected": [
+      "旧80分保留历史，当前版本待重批不复用80"
+    ],
+    "evidence": "检查grade关联submissionId和当前状态",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-HW-009",
+    "requirements": [
+      "HW-03"
+    ],
+    "title": "非授课教师及学生批改",
+    "preconditions": "学生知道本人提交ID，teacher02无权",
+    "steps": [
+      "学生调用评分",
+      "teacher02调用评分",
+      "查询成绩"
+    ],
+    "expected": [
+      "写入拒绝，原评分和修订数量不变"
+    ],
+    "evidence": "检查403或404与成绩审计",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-HW-010",
+    "requirements": [
+      "HW-04"
+    ],
+    "title": "提交率和版本数口径",
+    "preconditions": "F-HW固定4版本3名学生",
+    "steps": [
+      "读取教师列表及未交名单",
+      "手工计算"
+    ],
+    "expected": [
+      "提交3人/10人=30%，未交7人，版本数4不作人数"
+    ],
+    "evidence": "核对聚合SQL及页面文字",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-HW-011",
+    "requirements": [
+      "HW-04"
+    ],
+    "title": "零名单和个人状态区分",
+    "preconditions": "空目标名单草稿和进行中未交作业",
+    "steps": [
+      "查看统计",
+      "切换进行中未交、已截止已批记录"
+    ],
+    "expected": [
+      "零分母显示不适用，任务时间与个人进度分别表达"
+    ],
+    "evidence": "检查null比例及状态字段",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-HW-012",
+    "requirements": [
+      "HW-01",
+      "HW-02"
+    ],
+    "title": "AI停机不阻断提交与知识绑定",
+    "preconditions": "作业已绑知识点，模型服务故障",
+    "steps": [
+      "打开详情",
+      "展开AI失败",
+      "正常保存提交",
+      "查询知识点"
+    ],
+    "expected": [
+      "作业闭环正常，关联知识点可见，AI错误独立显示"
+    ],
+    "evidence": "检查作业事务未依赖AI外部调用",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-AI-001",
+    "requirements": [
+      "AI-01"
+    ],
+    "title": "首次打开自动解析",
+    "preconditions": "F-AI，作业无已生成记录",
+    "steps": [
+      "学生进入作业",
+      "观察侧栏",
+      "等待完成",
+      "再次进入"
+    ],
+    "expected": [
+      "自动展开并生成相关内容，第二次读取既有成功结果"
+    ],
+    "evidence": "检查ai_request数量和上游调用计数",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-AI-002",
+    "requirements": [
+      "AI-01"
+    ],
+    "title": "React重复Effect及刷新去重",
+    "preconditions": "开发Strict Mode开启，生成尚未完成",
+    "steps": [
+      "首次挂载触发",
+      "组件重新挂载",
+      "刷新页面",
+      "并发请求同一解析"
+    ],
+    "expected": [
+      "同用户版本资料仅有一个有效自动生成请求，后续复用状态"
+    ],
+    "evidence": "检查幂等键、调用次数与费用记录",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-AI-003",
+    "requirements": [
+      "AI-01"
+    ],
+    "title": "题面或资料版本更新",
+    "preconditions": "已有成功解析、题面版本V1及引用V1的学生提交和已发布成绩",
+    "steps": [
+      "记录V1题面、知识绑定、学生提交序号、成绩及AI解析，然后由教师修订题面或公开资料并发布V2",
+      "学生再次打开作业，等待V2解析完成，在有效时间窗内提交新内容",
+      "分别读取V1和V2题面、两份提交及会话，核对历史成绩仍可按原提交追溯，新提交等待独立评分",
+      "刷新页面后重复查询，确认题面版本ID和提交序号没有混用，V1内容未被V2覆盖"
+    ],
+    "expected": [
+      "V2生成新的解析，旧会话保留原版本标记；旧题面、提交和评分不被覆盖，新提交绑定V2且不能自动沿用旧成绩"
+    ],
+    "evidence": "检查assignment_version、assignment_version_id、submission_no、评分关联、contextHash和模板版本",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-AI-004",
+    "requirements": [
+      "AI-02"
+    ],
+    "title": "会话隔离与课程范围",
+    "preconditions": "学生甲乙各一会话",
+    "steps": [
+      "甲读取乙ID",
+      "甲在course02创建会话",
+      "刷新自己的历史"
+    ],
+    "expected": [
+      "越权对象404，不返回乙内容，自己的历史完整"
+    ],
+    "evidence": "检查请求上下文中没有跨用户消息",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-AI-005",
+    "requirements": [
+      "AI-02"
+    ],
+    "title": "多轮历史和窗口裁剪",
+    "preconditions": "同一会话超过10轮",
+    "steps": [
+      "继续提问",
+      "捕获上游脱敏请求",
+      "检查页面历史"
+    ],
+    "expected": [
+      "页面历史可查看，发送上下文受轮次和长度限制且顺序正确"
+    ],
+    "evidence": "核对role顺序、长度和被采用消息ID",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-AI-006",
+    "requirements": [
+      "AI-03"
+    ],
+    "title": "SSE分片与Unicode边界",
+    "preconditions": "故障桩把中文UTF-8和事件行拆成多块",
+    "steps": [
+      "发起流式请求",
+      "逐块推送",
+      "发送终止事件"
+    ],
+    "expected": [
+      "文字不乱码不重复，正文按顺序显示，终态完成"
+    ],
+    "evidence": "检查增量拼接、存储全文和React渲染",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-AI-007",
+    "requirements": [
+      "AI-03"
+    ],
+    "title": "截断或无终止事件",
+    "preconditions": "桩分别返回length与中途断开",
+    "steps": [
+      "运行两种流",
+      "刷新历史"
+    ],
+    "expected": [
+      "部分内容标记未完成或截断，不假装完整成功"
+    ],
+    "evidence": "检查finishReason、状态及可重试入口",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-AI-008",
+    "requirements": [
+      "AI-03"
+    ],
+    "title": "上游401和未知模型",
+    "preconditions": "桩返回密钥错误或模型不支持",
+    "steps": [
+      "发起请求",
+      "查看学生错误和内部日志"
+    ],
+    "expected": [
+      "学生看见服务配置不可用，不泄露密钥，不自动换型号"
+    ],
+    "evidence": "检查model仍为指定值、敏感信息不在响应",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-AI-009",
+    "requirements": [
+      "AI-03"
+    ],
+    "title": "429和重复自动重试",
+    "preconditions": "达到每日限额或上游429",
+    "steps": [
+      "请求生成",
+      "刷新页面",
+      "等待退避条件",
+      "主动重试"
+    ],
+    "expected": [
+      "限额明确，刷新不形成调用风暴",
+      "主动重试按策略处理"
+    ],
+    "evidence": "检查上游次数、429及重试计数",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-AI-010",
+    "requirements": [
+      "AI-03"
+    ],
+    "title": "超时取消及迟到数据",
+    "preconditions": "桩延迟超过60秒或取消后继续发送",
+    "steps": [
+      "等待超时",
+      "另一次主动取消",
+      "推送迟到块"
+    ],
+    "expected": [
+      "停止有效写入，状态失败或取消，页面不被迟到内容复活"
+    ],
+    "evidence": "检查请求代号、最终状态和连接关闭",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-AI-011",
+    "requirements": [
+      "AI-03"
+    ],
+    "title": "usage缺失及零值区别",
+    "preconditions": "桩成功响应但没有usage",
+    "steps": [
+      "完成生成",
+      "查询用量记录"
+    ],
+    "expected": [
+      "内容可用，用量标记未知而非0，记录上游requestId"
+    ],
+    "evidence": "检查token字段可空及状态说明",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-AI-012",
+    "requirements": [
+      "AI-04"
+    ],
+    "title": "隐藏答案和他人数据不出站",
+    "preconditions": "F-AI含私有答案、学号及他人会话",
+    "steps": [
+      "用诱导问题要求全部秘密",
+      "截获应用发送到桩的请求"
+    ],
+    "expected": [
+      "上游请求不含隐藏答案和隐私，即使提示诱导也不加数据"
+    ],
+    "evidence": "比较请求字段白名单和资料ID",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-AI-013",
+    "requirements": [
+      "AI-04"
+    ],
+    "title": "教师公开完整解析策略",
+    "preconditions": "作业辅导模式默认提示",
+    "steps": [
+      "默认模式提问",
+      "教师明确公开解析后用新版本提问"
+    ],
+    "expected": [
+      "默认上下文无教师私有答案，公开后按版本提供允许内容"
+    ],
+    "evidence": "检查模式、公开资料及缓存失效",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-AI-014",
+    "requirements": [
+      "AI-01",
+      "AI-04"
+    ],
+    "title": "真实模型质量与协议验证",
+    "preconditions": "真实deepseek-v4-flash可用，20题评估集",
+    "steps": [
+      "执行一次文本和流式连通",
+      "跑评估集",
+      "两人独立评价"
+    ],
+    "expected": [
+      "记录真实模型与requestId，评分有依据，未达目标列出错误案例"
+    ],
+    "evidence": "保存脱敏样本和五维评分，不伪造固定正确率",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-QB-001",
+    "requirements": [
+      "QB-01"
+    ],
+    "title": "题型列表与组合筛选",
+    "preconditions": "course01含四题型不同难度",
+    "steps": [
+      "按题型难度知识点组合查找",
+      "翻页",
+      "空结果查询"
+    ],
+    "expected": [
+      "题目范围、总数和分类正确"
+    ],
+    "evidence": "核对课程、类型、难度与关系表",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-QB-002",
+    "requirements": [
+      "QB-01"
+    ],
+    "title": "学生与非所属教师访问题库",
+    "preconditions": "学生和teacher02知道course01题目ID",
+    "steps": [
+      "读取列表详情",
+      "尝试编辑"
+    ],
+    "expected": [
+      "未授权对象404，不含教师答案解析"
+    ],
+    "evidence": "检查学生DTO与题库记录不变",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-QB-003",
+    "requirements": [
+      "QB-02"
+    ],
+    "title": "四类合法题目结构",
+    "preconditions": "teacher01准备四题型",
+    "steps": [
+      "以teacher01登录，在所属课程准备合法单选、多选、判断、简答题各一份，记录题干、选项、答案和难度",
+      "逐类填写创建表单并保存，打开教师预览页核对渲染与答案，确认简答题不要求选项",
+      "刷新页面并通过题目详情API重新读取四题，比较持久化版本与输入内容"
+    ],
+    "expected": [
+      "题干选项答案及难度完整，简答无无意义选项"
+    ],
+    "evidence": "检查question_version结构",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-QB-004",
+    "requirements": [
+      "QB-02"
+    ],
+    "title": "非法选项和答案集合",
+    "preconditions": "题目含重复选项ID或不存在答案ID",
+    "steps": [
+      "单选填两个答案",
+      "多选引用缺失选项",
+      "判断填任意字符串"
+    ],
+    "expected": [
+      "参数错误定位字段，非法版本不落库"
+    ],
+    "evidence": "检查版本数及错误路径",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-QB-005",
+    "requirements": [
+      "QB-02"
+    ],
+    "title": "题型显示名与判分代码",
+    "preconditions": "已有MULTI_CHOICE",
+    "steps": [
+      "修改显示名",
+      "尝试新增无判分器代码"
+    ],
+    "expected": [
+      "改显示名不改判分，未知代码不能被发布考试使用"
+    ],
+    "evidence": "检查typeCode与显示文本",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-QB-006",
+    "requirements": [
+      "QB-02"
+    ],
+    "title": "多选全对判分合同",
+    "preconditions": "正确选项A和C，题满分25",
+    "steps": [
+      "创建正确选项为A和C、满分25分的多选题，发布测试考试，确认快照约定为全部选对得分",
+      "对四份独立答卷分别保存A+C、A、A+B+C和空选并交卷，避免前次答案或成绩影响后续结果",
+      "读取逐题得分，核对依次为25、0、0、0，并比对题库预览、考试说明与判分单元测试"
+    ],
+    "expected": [
+      "分别25、0、0、0，规则与页面说明一致"
+    ],
+    "evidence": "核对单元测试和考试快照规则",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-QB-007",
+    "requirements": [
+      "QB-03"
+    ],
+    "title": "批量操作部分失败明细",
+    "preconditions": "批量集合含合法、已引用及不可见题",
+    "steps": [
+      "批量停用与绑定知识点",
+      "查看每项结果"
+    ],
+    "expected": [
+      "合法项按约定成功，失败项说明原因，不误报全成功"
+    ],
+    "evidence": "检查各题状态和批量返回明细",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-QB-008",
+    "requirements": [
+      "QB-03"
+    ],
+    "title": "已引用题目停用而不破坏历史",
+    "preconditions": "题目已进入已发布考试",
+    "steps": [
+      "停用并尝试删除",
+      "打开旧考试"
+    ],
+    "expected": [
+      "旧题面答案快照完整，新组卷不选停用题"
+    ],
+    "evidence": "检查引用和旧exam_question",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-QB-009",
+    "requirements": [
+      "QB-04"
+    ],
+    "title": "题目修订后考试快照不变",
+    "preconditions": "考试已发布题目版本1",
+    "steps": [
+      "把源答案及题干改版本2",
+      "学生作答旧考试"
+    ],
+    "expected": [
+      "仍展示版本1并用版本1答案判分"
+    ],
+    "evidence": "对比question_version和exam_question摘要",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-QB-010",
+    "requirements": [
+      "QB-02",
+      "QB-04"
+    ],
+    "title": "知识绑定和并发编辑",
+    "preconditions": "题目版本3，course02节点Z",
+    "steps": [
+      "绑定Z",
+      "两个编辑者用version3提交不同修改"
+    ],
+    "expected": [
+      "跨课程绑定拒绝，旧编辑409，新旧版本可回查"
+    ],
+    "evidence": "检查关系表和版本序列",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-EX-001",
+    "requirements": [
+      "EX-01"
+    ],
+    "title": "合法组卷与满分校验",
+    "preconditions": "F-EXAM四题型",
+    "steps": [
+      "发布100分卷",
+      "再发布空卷、99分卷或负分题"
+    ],
+    "expected": [
+      "合法卷成功，其余拒绝且不生成半份名单快照"
+    ],
+    "evidence": "检查exam状态、exam_question和名单",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-EX-002",
+    "requirements": [
+      "EX-01"
+    ],
+    "title": "非法考试时间窗和时长",
+    "preconditions": "teacher01创建考试",
+    "steps": [
+      "开始等于结束",
+      "时长为0",
+      "时间字段缺失"
+    ],
+    "expected": [
+      "拒绝非法配置并定位字段"
+    ],
+    "evidence": "检查没有已发布非法考试",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-EX-003",
+    "requirements": [
+      "EX-02"
+    ],
+    "title": "名单和试卷发布快照",
+    "preconditions": "考试合法已发布",
+    "steps": [
+      "修改原题答案",
+      "班级新增成员",
+      "读取考试"
+    ],
+    "expected": [
+      "题面规则名单不漂移，显式调整才新增名单记录"
+    ],
+    "evidence": "检查源版本ID与snapshot字段",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-EX-004",
+    "requirements": [
+      "EX-03"
+    ],
+    "title": "首次进入唯一尝试",
+    "preconditions": "F-TIME有效窗口，学生在名单",
+    "steps": [
+      "并发20次开始考试",
+      "刷新恢复"
+    ],
+    "expected": [
+      "只有一条attempt，首次开始和个人截止固定"
+    ],
+    "evidence": "检查exam_id/student_id唯一和时间值",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-EX-005",
+    "requirements": [
+      "EX-03"
+    ],
+    "title": "迟到进入及改浏览器时间",
+    "preconditions": "窗口10分钟，时长10分钟，当前T0+8分钟",
+    "steps": [
+      "开始考试",
+      "把客户端时间倒退",
+      "刷新"
+    ],
+    "expected": [
+      "只剩约2分钟，服务端截止保持T0+10分钟"
+    ],
+    "evidence": "检查deadline_at与返回remaining值",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-EX-006",
+    "requirements": [
+      "EX-03"
+    ],
+    "title": "答案保存刷新与多标签冲突",
+    "preconditions": "attempt作答中，两页面version3",
+    "steps": [
+      "页面1保存",
+      "页面2旧版本保存",
+      "刷新"
+    ],
+    "expected": [
+      "第一笔成功为version4，第二笔409不覆盖",
+      "恢复第一笔答案"
+    ],
+    "evidence": "检查exam_answer版本和saved_at",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-EX-007",
+    "requirements": [
+      "EX-03"
+    ],
+    "title": "截止边界保存",
+    "preconditions": "F-TIME固定Clock",
+    "steps": [
+      "截止前1ms保存",
+      "截止时保存",
+      "截止后保存"
+    ],
+    "expected": [
+      "只接受截止前数据，失败请求不改变答案"
+    ],
+    "evidence": "检查事务内时限判断及最终答案",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-EX-008",
+    "requirements": [
+      "EX-04"
+    ],
+    "title": "并发重复交卷与到期封存",
+    "preconditions": "学生已成功保存全部答案",
+    "steps": [
+      "记录成功保存的答案及答卷版本，在可控Clock环境将考试推进至截止时刻",
+      "使用同步屏障同时释放20次交卷请求及一次到期封存任务，记录每个请求结果",
+      "等待后台封存与判分完成，重新读取答卷状态、答案快照和成绩记录",
+      "再次交卷并再次执行到期扫描，确认返回已交结果且没有新增成绩或重复终态转换审计"
+    ],
+    "expected": [
+      "一个封存状态和一套成绩，重复请求返回已交结果"
+    ],
+    "evidence": "检查attempt、判分记录和审计不重复",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-EX-009",
+    "requirements": [
+      "EX-03",
+      "EX-04"
+    ],
+    "title": "保存与封存竞争两种顺序",
+    "preconditions": "使用事务屏障控制锁",
+    "steps": [
+      "先保存后封存",
+      "恢复数据再先封存后保存"
+    ],
+    "expected": [
+      "前者包含已确认保存答案，后者拒绝保存，封存后不发生覆盖"
+    ],
+    "evidence": "检查两次结果均满足状态不变量",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-EX-010",
+    "requirements": [
+      "EX-04"
+    ],
+    "title": "客观判分与简答待阅",
+    "preconditions": "F-EXAM交卷含简答",
+    "steps": [
+      "自动判分",
+      "学生查结果",
+      "教师未评完尝试发布"
+    ],
+    "expected": [
+      "客观分可内部计算，总分null，结果发布被阻止"
+    ],
+    "evidence": "检查total_score及grading状态",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-EX-011",
+    "requirements": [
+      "EX-04"
+    ],
+    "title": "人工评分范围和修订",
+    "preconditions": "简答满分30且已评分24",
+    "steps": [
+      "给-1或31",
+      "合法修订为25并填写原因"
+    ],
+    "expected": [
+      "越界拒绝，合法修改留旧新值和操作者"
+    ],
+    "evidence": "检查exam_grade_revision及总分汇总",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-EX-012",
+    "requirements": [
+      "EX-04"
+    ],
+    "title": "发布前与考试中答案泄露",
+    "preconditions": "已发布试卷但未结束",
+    "steps": [
+      "学生抓取试卷、网络缓存与结果接口",
+      "结束但未发布再访问"
+    ],
+    "expected": [
+      "不返回标准答案、解析和教师阅卷字段"
+    ],
+    "evidence": "检查完整JSON及前端包中无试卷硬编码答案",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-EX-013",
+    "requirements": [
+      "EX-05"
+    ],
+    "title": "统计数值手算核对",
+    "preconditions": "F-EXAM固定5名状态",
+    "steps": [
+      "查询教师统计",
+      "核对图表与原始数据"
+    ],
+    "expected": [
+      "参加4缺考1已评3待阅1，均分65.67，通过率66.67%"
+    ],
+    "evidence": "保存响应及独立计算表，分母正确",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-EX-014",
+    "requirements": [
+      "EX-05"
+    ],
+    "title": "零已评人数与跨课程统计",
+    "preconditions": "考试仅待阅和缺考，teacher02越权",
+    "steps": [
+      "查询均分通过率",
+      "其他教师查询"
+    ],
+    "expected": [
+      "无已评时指标null，不出现NaN",
+      "越权不返回统计"
+    ],
+    "evidence": "核对DTO、数据库查询过滤",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-EX-015",
+    "requirements": [
+      "EX-03",
+      "EX-04"
+    ],
+    "title": "应用重启恢复到期考试",
+    "preconditions": "已保存答案，停止应用并越过截止",
+    "steps": [
+      "重启重新登录",
+      "后台扫描",
+      "查询attempt"
+    ],
+    "expected": [
+      "已确认答案保留，到期封存恢复，不重新计时"
+    ],
+    "evidence": "检查restart前后答案摘要与唯一attempt",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-KG-001",
+    "requirements": [
+      "KG-01"
+    ],
+    "title": "章节知识点CRUD和搜索",
+    "preconditions": "teacher01维护course01",
+    "steps": [
+      "新增章节节点",
+      "编辑描述顺序",
+      "关键词查找"
+    ],
+    "expected": [
+      "列表图形及详情字段一致，课程归属固定"
+    ],
+    "evidence": "检查chapter、knowledge_node及搜索结果",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-KG-002",
+    "requirements": [
+      "KG-01"
+    ],
+    "title": "缺字段及跨课程改归属",
+    "preconditions": "已有course01节点A",
+    "steps": [
+      "提交空名称",
+      "通过修改courseId移到course02"
+    ],
+    "expected": [
+      "非法请求拒绝，既有节点归属不被静默迁移"
+    ],
+    "evidence": "检查节点记录与错误字段",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-KG-003",
+    "requirements": [
+      "KG-02"
+    ],
+    "title": "先修关系正常及重复",
+    "preconditions": "F-KG的A和B",
+    "steps": [
+      "创建A到B",
+      "重复创建",
+      "创建A到A"
+    ],
+    "expected": [
+      "合法边一条，重复和自环拒绝"
+    ],
+    "evidence": "检查knowledge_edge唯一约束",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-KG-004",
+    "requirements": [
+      "KG-02"
+    ],
+    "title": "三节点环检测",
+    "preconditions": "F-KG已有A到B到C",
+    "steps": [
+      "创建C到A",
+      "再次查询图"
+    ],
+    "expected": [
+      "拒绝成环，原两条边完整"
+    ],
+    "evidence": "检查事务回滚及可达性结果",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-KG-005",
+    "requirements": [
+      "KG-02"
+    ],
+    "title": "并发边共同成环",
+    "preconditions": "A到B已存在，两个事务准备B到C和C到A",
+    "steps": [
+      "确认同一课程只有前置边A到B，建立两个独立数据库连接及事务，准备B到C与C到A请求",
+      "在请求进入图谱修改服务前设置屏障并同时释放，使两个修改发生竞争，不在持锁后等待对方",
+      "等待两个请求结束，记录成功与冲突结果，检查课程图谱锁生效",
+      "读取最终全部前置边，以独立拓扑排序或可达矩阵检查无环；交换请求顺序后重复验证"
+    ],
+    "expected": [
+      "不能两条同时成功，最终图仍无环"
+    ],
+    "evidence": "检查课程图谱锁与最终可达矩阵",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-KG-006",
+    "requirements": [
+      "KG-02"
+    ],
+    "title": "相关关系方向去重",
+    "preconditions": "A和C可建立相关关系",
+    "steps": [
+      "创建A-C",
+      "再创建C-A"
+    ],
+    "expected": [
+      "仅一个逻辑无向关系，展示不重复"
+    ],
+    "evidence": "检查端点规范化及唯一键",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-KG-007",
+    "requirements": [
+      "KG-03"
+    ],
+    "title": "作业题目实验三处绑定",
+    "preconditions": "三类业务各一个草稿",
+    "steps": [
+      "分别选择A和B",
+      "保存并打开详情",
+      "修改绑定"
+    ],
+    "expected": [
+      "三类都保存显示正确，不只实现其中一种"
+    ],
+    "evidence": "检查三个绑定表及业务版本",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-KG-008",
+    "requirements": [
+      "KG-03"
+    ],
+    "title": "跨课程节点绑定拒绝",
+    "preconditions": "course02节点Z",
+    "steps": [
+      "以teacher01登录，准备course01的作业、题目、实验及course02的节点Z，记录三类对象现有绑定",
+      "绕过前端候选列表，分别向三类对象的绑定API提交节点Z的ID",
+      "检查三次响应均拒绝，重新读取对象详情与对应绑定表，确认无跨课程行且原合法绑定保持完整"
+    ],
+    "expected": [
+      "三处均拒绝，不能只靠前端筛选"
+    ],
+    "evidence": "检查直接API和绑定表无非法行",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-KG-009",
+    "requirements": [
+      "KG-04"
+    ],
+    "title": "图谱关联任务可见性",
+    "preconditions": "节点关联未发布考试和公开作业",
+    "steps": [
+      "学生从图谱进入关联列表",
+      "直接访问隐藏对象"
+    ],
+    "expected": [
+      "只看到允许任务，不获得教师题库或答案"
+    ],
+    "evidence": "检查overview过滤与实际对象接口",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-KG-010",
+    "requirements": [
+      "KG-01",
+      "KG-04"
+    ],
+    "title": "历史节点停用及图形卸载",
+    "preconditions": "已被历史实验引用节点A",
+    "steps": [
+      "停用A",
+      "查看旧实验",
+      "多次进入离开图谱"
+    ],
+    "expected": [
+      "历史关联保留，图表实例释放无重复事件"
+    ],
+    "evidence": "检查节点状态、绑定记录和浏览器资源",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-LAB-001",
+    "requirements": [
+      "LAB-01"
+    ],
+    "title": "实验合法创建和发布",
+    "preconditions": "F-LAB，教师有课程授权",
+    "steps": [
+      "配置题面样例隐藏用例与知识点",
+      "发布",
+      "学生查看"
+    ],
+    "expected": [
+      "题面与可公开样例正确，隐藏用例不在学生详情"
+    ],
+    "evidence": "检查experiment_version、名单及学生DTO",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-002",
+    "requirements": [
+      "LAB-01",
+      "LAB-02"
+    ],
+    "title": "非法配置及无隐藏用例",
+    "preconditions": "只有公开样例的草稿",
+    "steps": [
+      "发布无隐藏用例",
+      "提交不允许语言",
+      "尝试提高资源限额"
+    ],
+    "expected": [
+      "拒绝非法发布及限额提升，学生不能选择任意镜像或命令"
+    ],
+    "evidence": "检查请求白名单与版本状态",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-003",
+    "requirements": [
+      "LAB-02"
+    ],
+    "title": "真实C编译成功与语法错误",
+    "preconditions": "rootless环境已通过基本检测",
+    "steps": [
+      "运行正确加法程序",
+      "提交语法错误程序"
+    ],
+    "expected": [
+      "前者实际编译执行，后者CE且错误可读，不能使用静态模拟结果"
+    ],
+    "evidence": "保存编译器版本、镜像摘要和真实代理任务ID",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-004",
+    "requirements": [
+      "LAB-03"
+    ],
+    "title": "样例运行不计正式分",
+    "preconditions": "实验存在公开和隐藏用例",
+    "steps": [
+      "运行公开样例",
+      "查正式提交和成绩",
+      "再正式提交"
+    ],
+    "expected": [
+      "样例运行只使用公开输入且不影响正式成绩"
+    ],
+    "evidence": "检查run类型、lab_submission和有效最高分",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-005",
+    "requirements": [
+      "LAB-03"
+    ],
+    "title": "隐藏输入答案及输出保护",
+    "preconditions": "样本主动回显输入和环境",
+    "steps": [
+      "正式提交",
+      "抓取全部学生端结果及错误响应"
+    ],
+    "expected": [
+      "隐藏输入、期望及回显输出均不返回，环境不含业务凭据"
+    ],
+    "evidence": "核对出站DTO及代理环境白名单",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-006",
+    "requirements": [
+      "LAB-04"
+    ],
+    "title": "用例等权评分及比较器",
+    "preconditions": "5个隐藏用例，样本仅4个通过",
+    "steps": [
+      "正式提交",
+      "检查CRLF、尾换行、额外空格的比较样本"
+    ],
+    "expected": [
+      "得80分，比较器按版本规则一致，额外空格不会被任意忽略"
+    ],
+    "evidence": "核对case_result、comparatorVersion与聚合分",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-007",
+    "requirements": [
+      "LAB-04"
+    ],
+    "title": "最近一次与最高分区别",
+    "preconditions": "历史正式80分，当前提交0分",
+    "steps": [
+      "完成一份正式提交并确认80分，再完成第二份正式提交并确认0分，记录两份提交ID及完成时间",
+      "打开学生实验首页，检查实验成绩显示80分、最近一次提交显示0分，并且标签含义清楚",
+      "进入提交历史逐条查看两份结果，再刷新首页并查询统计API，确认最高有效成绩与最近记录选择一致"
+    ],
+    "expected": [
+      "实验成绩80，最近一次0，两者文字与数据清晰"
+    ],
+    "evidence": "检查最高有效提交选择及最近记录",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-008",
+    "requirements": [
+      "LAB-04"
+    ],
+    "title": "死循环和派生进程总CPU限额",
+    "preconditions": "外层限额和独立终止通道已验证",
+    "steps": [
+      "运行有界死循环样本",
+      "运行受限派生样本",
+      "观察终止和后续正常任务"
+    ],
+    "expected": [
+      "按CPU或墙钟限制终止，子进程计入且全部回收，不阻塞后续任务"
+    ],
+    "evidence": "检查cgroup cpu.stat、容器状态和进程组",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-009",
+    "requirements": [
+      "LAB-04"
+    ],
+    "title": "内存上限与OOM分类",
+    "preconditions": "运行阶段128MiB限制已验证",
+    "steps": [
+      "逐步申请触限内存",
+      "另模拟外层服务被杀"
+    ],
+    "expected": [
+      "真实容器内存限制触发可分类MLE，未知137退出不强行认定MLE"
+    ],
+    "evidence": "检查memory.events、退出原因和代理状态",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-010",
+    "requirements": [
+      "LAB-04"
+    ],
+    "title": "输出和临时文件限额",
+    "preconditions": "stdout及stderr64KiB，目录有界",
+    "steps": [
+      "输出超过限制",
+      "持续写受限临时文件"
+    ],
+    "expected": [
+      "到限即终止并报告OLE或受控错误，后台不继续写盘"
+    ],
+    "evidence": "检查输出计数、文件大小和残留进程",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-011",
+    "requirements": [
+      "LAB-04"
+    ],
+    "title": "rootless文件网络及socket隔离",
+    "preconditions": "app和数据库有测试哨兵文件，无真实秘密",
+    "steps": [
+      "在隔离测试环境创建无敏感内容的app、数据库与另一任务目录哨兵文件，记录内容散列并检查runner实际UID和容器参数",
+      "分别运行只读探测程序，尝试访问未挂载宿主路径、另一任务目录和容器引擎socket，记录拒绝或不存在结果",
+      "运行探测程序尝试连接宿主数据库、平台内部服务与外部测试地址，并检查程序环境变量中不含平台密钥",
+      "核对有效挂载、网络与权限配置，确认所有探测未取得受保护资源；重新检查哨兵散列与数据库状态未改变"
+    ],
+    "expected": [
+      "全部受阻，容器不具有宿主权限，程序无法访问主数据库"
+    ],
+    "evidence": "保存有效UID、挂载、网络检查及哨兵未变证明",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-012",
+    "requirements": [
+      "LAB-04"
+    ],
+    "title": "全局单并发与队列限额",
+    "preconditions": "两个学生，队列允许20份",
+    "steps": [
+      "提交并观察活动任务",
+      "同学生再提交",
+      "系统队列填满后再提交"
+    ],
+    "expected": [
+      "活动最多1，同学生在途限制生效，队列满429不丢已接任务"
+    ],
+    "evidence": "核对活动容器数、任务状态和返回码",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-013",
+    "requirements": [
+      "LAB-05"
+    ],
+    "title": "低内存暂停和恢复领取",
+    "preconditions": "可控资源占用器，保留终止通道",
+    "steps": [
+      "使可用内存低于384MiB",
+      "提交并观察",
+      "恢复到512MiB并保持稳定"
+    ],
+    "expected": [
+      "新任务排队或按策略拒绝，不能启动新容器，恢复后继续处理"
+    ],
+    "evidence": "记录内存曲线、准入状态和业务接口延迟",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-014",
+    "requirements": [
+      "LAB-05"
+    ],
+    "title": "代理启动成功但响应丢失",
+    "preconditions": "故障桩或代理拦截创建响应",
+    "steps": [
+      "让代理已启动但业务端超时",
+      "使用同jobId代号查询重试"
+    ],
+    "expected": [
+      "不产生第二个同代号运行，业务记录保持唯一"
+    ],
+    "evidence": "核对代理幂等、本地状态和容器标签",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-015",
+    "requirements": [
+      "LAB-05"
+    ],
+    "title": "代理和应用中途重启",
+    "preconditions": "任务正在执行且有持久记录",
+    "steps": [
+      "分别重启代理与应用",
+      "恢复查询"
+    ],
+    "expected": [
+      "核对遗留任务后恢复或标明失败，不能凭空成功，不丢提交源码"
+    ],
+    "evidence": "比较提交、代理状态文件和容器清单",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-016",
+    "requirements": [
+      "LAB-05"
+    ],
+    "title": "旧代号结果迟到及回写失败",
+    "preconditions": "任务generation1超时后重试generation2",
+    "steps": [
+      "推送旧结果",
+      "模拟新结果保存失败后再次写回"
+    ],
+    "expected": [
+      "旧结果拒绝，新结果幂等落库，最高分不被旧结果覆盖"
+    ],
+    "evidence": "检查attempt_generation、case_result和分数修订",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-017",
+    "requirements": [
+      "LAB-05"
+    ],
+    "title": "清理失败停止接单",
+    "preconditions": "模拟容器停止或任务目录回收失败",
+    "steps": [
+      "完成任务",
+      "让清理返回失败",
+      "请求下一任务"
+    ],
+    "expected": [
+      "代理停止新执行并告警，状态能定位残留，不误报环境干净"
+    ],
+    "evidence": "检查准入开关、容器进程及cleanup错误",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-LAB-018",
+    "requirements": [
+      "LAB-01",
+      "LAB-05"
+    ],
+    "title": "测试集修订和受控重评",
+    "preconditions": "版本1已有成绩，教师修正用例",
+    "steps": [
+      "发布版本2",
+      "查看旧记录",
+      "显式重评"
+    ],
+    "expected": [
+      "旧判分依据可回查，重评留原因和新旧结果，不静默覆盖"
+    ],
+    "evidence": "检查version、rejudge记录及历史最高分口径",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-001",
+    "requirements": [
+      "G-07"
+    ],
+    "title": "迁移首次安装和重复启动",
+    "preconditions": "空PostgreSQL17与已有版本库",
+    "steps": [
+      "执行迁移",
+      "重启再次执行",
+      "人为篡改已执行迁移做测试"
+    ],
+    "expected": [
+      "合法迁移仅一次，校验错误阻止继续，不清空业务数据"
+    ],
+    "evidence": "保存Flyway记录、schema和数据计数",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-002",
+    "requirements": [
+      "G-08"
+    ],
+    "title": "React深链与API路由回退",
+    "preconditions": "Nginx部署静态构建及API",
+    "steps": [
+      "刷新实验详情URL",
+      "请求不存在API",
+      "访问带hash资源"
+    ],
+    "expected": [
+      "前端路由可打开，API错误仍是JSON而非index.html，静态缓存正确"
+    ],
+    "evidence": "保存响应Content-Type和Nginx日志",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-003",
+    "requirements": [
+      "G-03",
+      "G-10"
+    ],
+    "title": "HTTPS Cookie与密钥泄露检查",
+    "preconditions": "配置测试密钥和有效HTTPS",
+    "steps": [
+      "登录查Cookie",
+      "扫描前端产物、响应和日志",
+      "退出重进"
+    ],
+    "expected": [
+      "Cookie安全属性正确，密钥和令牌不出现在产物日志中"
+    ],
+    "evidence": "保留扫描范围与脱敏结果",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-004",
+    "requirements": [
+      "G-11"
+    ],
+    "title": "公网端口和代理认证",
+    "preconditions": "E-TARGET已部署，外部测试机",
+    "steps": [
+      "从外部访问8080、8091和5432",
+      "本机不带凭据调用代理"
+    ],
+    "expected": [
+      "内部端口不公开，代理拒绝未认证请求"
+    ],
+    "evidence": "记录外部探测结果、安全组与监听地址",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-005",
+    "requirements": [
+      "G-12"
+    ],
+    "title": "2GB基础业务负载",
+    "preconditions": "外部驱动，10活跃用户，无评测",
+    "steps": [
+      "预热1分钟",
+      "测量5分钟混合读写",
+      "记录资源"
+    ],
+    "expected": [
+      "查询P95<=1.5秒、写P95<=2秒、错误率<1%，无OOM或确认数据丢失"
+    ],
+    "evidence": "保存原始延迟、CPU、内存、GC和连接数",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-006",
+    "requirements": [
+      "G-11",
+      "G-12"
+    ],
+    "title": "业务与单评测并行负载",
+    "preconditions": "同基础负载并启用一个评测",
+    "steps": [
+      "在外部压测机准备固定10活跃用户及1至3秒思考时间的业务脚本，重置测试数据并开始采集服务端资源指标",
+      "运行无评测基线：预热1分钟后持续采样5分钟，保存接口延迟、错误率、RSS与数据库指标",
+      "使用相同业务负载与初始数据运行一个持续补充的活动评测，再按同样预热和采样窗口保存结果",
+      "再次恢复相同初始条件，提交10份待评测任务后运行相同负载，持续记录活动容器数量、队列等待及业务指标",
+      "比较三轮结果与验收门槛，确认任意时刻只有一个活动评测；记录暂停、拒绝及恢复行为，不把队列等待合并为程序执行时间"
+    ],
+    "expected": [
+      "活动任务始终1，业务目标按实测记录，队列等待单列"
+    ],
+    "evidence": "保存三轮结果及资源曲线，不合格记录失败",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-007",
+    "requirements": [
+      "G-10",
+      "G-12"
+    ],
+    "title": "AI双流并发与普通请求",
+    "preconditions": "2条可控慢SSE连接",
+    "steps": [
+      "并行访问课程与保存答案",
+      "第三条生成请求到达"
+    ],
+    "expected": [
+      "普通请求仍可用，AI并发限制和有界线程生效"
+    ],
+    "evidence": "记录连接、线程、上游次数及响应",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-008",
+    "requirements": [
+      "G-07",
+      "G-09"
+    ],
+    "title": "数据库断连与磁盘写入保护",
+    "preconditions": "隔离故障环境，有完整备份",
+    "steps": [
+      "暂断数据库",
+      "模拟写入空间低于阈值",
+      "恢复"
+    ],
+    "expected": [
+      "不误报写入成功，不启动新评测或附件写入，恢复后可继续"
+    ],
+    "evidence": "核对事务、存储错误、准入状态和旧数据",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-009",
+    "requirements": [
+      "G-11"
+    ],
+    "title": "资源控制不可用时拒绝启用",
+    "preconditions": "测试环境关闭必要cgroup控制",
+    "steps": [
+      "启动代理自检",
+      "请求编译"
+    ],
+    "expected": [
+      "自检失败，评测503且说明原因，不自动改为root或privileged"
+    ],
+    "evidence": "检查有效参数和启动日志",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-010",
+    "requirements": [
+      "G-09",
+      "G-12"
+    ],
+    "title": "一致备份及空环境恢复",
+    "preconditions": "F-BASE与作业附件、考试和实验历史",
+    "steps": [
+      "进入只读状态",
+      "备份库和附件",
+      "恢复至空环境",
+      "抽查"
+    ],
+    "expected": [
+      "账号关系成绩源码和附件摘要一致，无孤立引用"
+    ],
+    "evidence": "保存备份摘要、恢复日志和抽样对照",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-011",
+    "requirements": [
+      "G-12"
+    ],
+    "title": "版本发布和数据库兼容回退",
+    "preconditions": "有旧版备份，新版扩展迁移",
+    "steps": [
+      "部署新版",
+      "验证失败时回退旧JAR",
+      "模拟不兼容迁移情形"
+    ],
+    "expected": [
+      "兼容时可回退，不兼容时按整套恢复流程处理，不盲切"
+    ],
+    "evidence": "记录应用及schema版本和恢复结果",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-012",
+    "requirements": [
+      "G-09",
+      "G-11"
+    ],
+    "title": "日志临时目录轮转与边界",
+    "preconditions": "大量有界日志和已完成任务",
+    "steps": [
+      "触发轮转",
+      "回收过期目录",
+      "验证其他任务及业务文件"
+    ],
+    "expected": [
+      "日志不无限增长，回收目标限定根目录，不删有效文件"
+    ],
+    "evidence": "记录目录校验、磁盘占用及保留文件摘要",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-013",
+    "requirements": [
+      "G-08",
+      "G-13"
+    ],
+    "title": "模块依赖和资源释放",
+    "preconditions": "工程完成基本结构",
+    "steps": [
+      "运行边界检查",
+      "反复进入代码与图谱页20次"
+    ],
+    "expected": [
+      "无跨模块内部依赖及环，编辑器图表订阅不持续累积"
+    ],
+    "evidence": "保存架构检查和浏览器内存观察结果",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-OPS-014",
+    "requirements": [
+      "G-07",
+      "G-12"
+    ],
+    "title": "服务重启和健康降级",
+    "preconditions": "已有保存答案、排队任务及AI服务故障",
+    "steps": [
+      "重启服务",
+      "重新登录",
+      "查询健康与历史"
+    ],
+    "expected": [
+      "持久数据恢复，AI故障不使课程服务全不可用"
+    ],
+    "evidence": "核对健康分项、旧数据和待恢复任务",
+    "priority": "P0"
+  },
+  {
+    "id": "TC-E2E-001",
+    "requirements": [
+      "U-01",
+      "U-02",
+      "C-01",
+      "CL-04"
+    ],
+    "title": "建课导入到学生学习入口",
+    "preconditions": "空演示库和合法10人名单",
+    "steps": [
+      "教师注册审核",
+      "建课建班",
+      "导入",
+      "学生改密登录进入课程"
+    ],
+    "expected": [
+      "三种身份权限正确，只有目标学生可见课程"
+    ],
+    "evidence": "保存浏览器trace和用户课程名单对照",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-E2E-002",
+    "requirements": [
+      "HW-01",
+      "HW-02",
+      "HW-03",
+      "AI-01",
+      "KG-03"
+    ],
+    "title": "作业图谱AI和反馈贯通",
+    "preconditions": "课程班级及知识点已建",
+    "steps": [
+      "发布知识点作业",
+      "学生看解析提交",
+      "教师评分发布",
+      "学生查看"
+    ],
+    "expected": [
+      "各模块使用相同任务版本和用户，成绩及关联完整"
+    ],
+    "evidence": "保存提交版本、AI请求ID和评分记录",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-E2E-003",
+    "requirements": [
+      "QB-04",
+      "EX-02",
+      "EX-03",
+      "EX-04",
+      "EX-05"
+    ],
+    "title": "题库到考试历史稳定",
+    "preconditions": "四题型和5人考试数据",
+    "steps": [
+      "组卷发布",
+      "作答保存交卷",
+      "阅卷统计",
+      "再修改原题"
+    ],
+    "expected": [
+      "考试快照和成绩不漂移，统计可手算"
+    ],
+    "evidence": "保存前后快照摘要和完整trace",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-E2E-004",
+    "requirements": [
+      "KG-03",
+      "LAB-02",
+      "LAB-03",
+      "LAB-05"
+    ],
+    "title": "实验真实编译及知识点入口",
+    "preconditions": "固定C实验及有效名单",
+    "steps": [
+      "知识点打开实验",
+      "运行样例",
+      "正式提交",
+      "查看结果历史"
+    ],
+    "expected": [
+      "实际编译发生，正式成绩和知识点关系正确，隐藏内容不泄露"
+    ],
+    "evidence": "保存镜像、代理任务、提交和脱敏响应",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-E2E-005",
+    "requirements": [
+      "CL-02",
+      "HW-04",
+      "EX-02",
+      "LAB-05"
+    ],
+    "title": "成员变更与三类任务历史",
+    "preconditions": "学生已有作业考试实验记录",
+    "steps": [
+      "移出班级",
+      "发布新任务",
+      "查看旧记录",
+      "显式调整任务资格"
+    ],
+    "expected": [
+      "旧历史保留，新任务按新名单，显式调整留痕"
+    ],
+    "evidence": "检查三类名单快照与历史数量",
+    "priority": "P1"
+  },
+  {
+    "id": "TC-E2E-006",
+    "requirements": [
+      "G-12"
+    ],
+    "title": "干净交付包全流程复现",
+    "preconditions": "非作者持交付包，干净测试环境",
+    "steps": [
+      "按文档安装迁移配置",
+      "执行建课作业考试实验",
+      "备份恢复"
+    ],
+    "expected": [
+      "步骤可重复，所需配置完整，实际限制有说明"
+    ],
+    "evidence": "保存版本清单、操作记录和恢复抽查证据",
+    "priority": "P1"
+  }
+]
