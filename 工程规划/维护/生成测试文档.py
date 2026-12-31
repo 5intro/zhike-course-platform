@@ -14,7 +14,7 @@ counts = Counter(c['id'].split('-')[1] for c in cases)
 assert len({c['id'] for c in cases}) == len(cases)
 lines = [
     '# 详细测试用例', '',
-    f'版本：v0.2。共{len(cases)}条计划用例。全部为待执行；这里记录预期行为，不代表系统已通过测试。', '',
+    f'版本 v0.3。共{len(cases)}条计划用例。全部为待执行；这里记录预期行为，不代表系统已通过测试。', '',
     '固定数据F-BASE、F-TIME、F-HW、F-EXAM、F-KG、F-LAB和F-AI由测试总规划定义。每条用例应独立准备或还原数据，不依赖上一条执行成功。', '',
     '## 用例分组', '', '| 前缀 | 范围 | 数量 |', '|---|---|---:|',
 ]
@@ -22,14 +22,14 @@ for prefix, name in groups.items():
     lines.append(f'| TC-{prefix} | {name} | {counts[prefix]} |')
 lines += [
     '', '## 执行记录', '',
-    '每次执行另记构建版本、环境、执行人、执行时间、实际结果、证据路径和缺陷编号。失败或阻塞如实保留；复测关联原缺陷。API状态遵守全局规范：未登录401，可见对象无写权403，不可见对象404。', '',
+    '每次执行另记构建版本、环境、主责主机、执行主机、执行时间、实际结果、证据路径和缺陷编号。失败或阻塞如实保留；复测关联原缺陷。API状态遵守全局规范：未登录401，可见对象无写权403，不可见对象404。', '',
     '至少保留操作层和数据层两类证据。自动化用例需要断言下面列出的业务结果；不使用仅检查HTTP成功或截图存在的空验证。资源与隔离样本先验证外层保护，再运行会触限的受控程序。', '',
 ]
 for prefix, name in groups.items():
     lines += [f'## {name}', '']
     for case in [c for c in cases if c['id'].split('-')[1] == prefix]:
         if prefix == 'OPS':
-            layer = 'Ubuntu运维、资源观测或工程边界检查，按用例适用环境执行'
+            layer = 'Linux 与 Docker Compose 运维、资源观测或工程边界检查，按用例适用环境执行'
         elif prefix == 'E2E':
             layer = 'Playwright浏览器贯通 + 真实API及PostgreSQL核验'
         elif prefix == 'LAB':
@@ -55,5 +55,5 @@ for req in requirements:
     ids = '、'.join(c['id'] for c in cases if req in c['requirements'])
     lines.append(f'| {req} | {ids} |')
 lines += ['', '用例数据与阅读文档同步维护。新增或修改用例后重新生成，并核对需求覆盖、预期数值和实际实现的一致性。', '']
-(root / '05_详细测试用例.md').write_text('\n'.join(lines), encoding='utf-8')
+(root / '05_详细测试用例.md').write_text('\n'.join(lines), encoding='utf-8', newline='\n')
 print(f'Generated {len(cases)} planned cases; no tests executed.')

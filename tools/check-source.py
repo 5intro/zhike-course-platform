@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import re
 import xml.etree.ElementTree as ET
+from migration_checks import check_migrations
 
 root = Path(__file__).resolve().parent.parent
 ET.parse(root / 'server/pom.xml')
@@ -32,12 +33,8 @@ def visit(module, stack):
         visit(target, [*stack, module])
 for module in graph:
     visit(module, [])
-sql = (root / 'database/migrations/V1__identity_and_teaching.sql').read_text(encoding='utf-8')
-tables = set(re.findall(r'CREATE TABLE (\w+)', sql))
-assert set(re.findall(r'REFERENCES (\w+)', sql)) <= tables
-assert len(tables) == 10
-assert 'ON DELETE CASCADE' not in sql
-print(f'Checked POM/JSON, {len(files)} Java package declarations, module dependencies and {len(tables)} migration table references.')
+migrations, table_count = check_migrations(root / 'database/migrations')
+print(f'Checked POM/JSON, {len(files)} Java package declarations, module dependencies, {migrations} SQL migration(s) and references across {table_count} tables.')
 contract = json.loads((root / 'contracts/openapi.json').read_text(encoding='utf-8'))
 documented = {(method.upper(), '/api/v1' + path) for path, operations in contract['paths'].items() for method in operations}
 implemented = {('POST', '/api/v1/auth/login'), ('POST', '/api/v1/auth/logout')}

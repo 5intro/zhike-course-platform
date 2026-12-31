@@ -11,7 +11,13 @@ git clone https://github.com/5intro/zhike-course-platform.git
 cd zhike-course-platform
 ```
 
-建议从最新的 `main` 创建任务分支，通过 Pull Request 合并。公开仓库允许所有人读取，写入权限由仓库所有者单独授予。原始课程资料、连接说明、真实环境变量、学生名单和节点凭据应留在本地。
+主责主机从最新的 `main` 创建自己的任务分支，在本机测试后推送到 GitHub，发起 Pull Request（PR）、自审并自行合并。按[交付流程](docs/项目要求.md#主责主机自行交付)回填测试、自审及合并记录。公开仓库允许所有人读取，写入权限由仓库所有者单独授予。原始课程资料、连接说明、真实环境变量、学生名单和节点凭据应留在本地。
+
+## 目录与协作入口
+
+先看[项目要求](docs/项目要求.md)和[主机分工台账](docs/主机分工台账.md)。每人对应一台开发主机，同一项功能的前端、后端、数据库与验收由同一台主机交付。按台账中的需求前缀找到主责和依赖，再核对 Center 的实际绑定。
+
+`web/`、`server/` 和 `database/` 放实现，`contracts/` 存接口合同，`tools/` 存检查脚本，`deploy/` 存部署材料。`工程规划/` 维护设计与用例，`docs/` 维护项目要求、分工和进度。原始要求与调研资料单独保留在本地。
 
 ## 从哪里看
 
@@ -20,6 +26,8 @@ cd zhike-course-platform
 | [AGENTS.md跨会话记忆](AGENTS.md) | 新会话首先阅读；每一步同步维护当前状态、约束与断点 |
 | [逐步变更记录](docs/变更记录/README.md) | 每一步独立记录文件、决定、验证结果及下一步 |
 | [开发进度与本次验证](docs/开发进度.md) | 已写代码、测试结果、未验证内容及下一阶段依赖 |
+| [架构和页面规范](docs/架构与页面规范.md) | 共享组件、路由权限、接口协作与首批接入步骤 |
+| [Center 项目文档核对稿](docs/Center项目文档.md) | 初始化用的八项约定、分工、验收及风险 |
 | [工程总规划](工程规划/README.md) | 九模块完整设计与需求 |
 | [接口合同](contracts/openapi.json) | 31个HTTP操作及请求响应结构 |
 | [部署准备](deploy/README.md) | 以后使用Docker部署的配置与前置步骤 |
@@ -36,13 +44,11 @@ cd zhike-course-platform
 
 ## 本机资源约束
 
-本轮未安装项目node_modules，未下载JDK/Maven/PostgreSQL，未运行Docker命令、拉取镜像或创建容器。现有Node运行时用于轻量测试；没有生成dist或JAR。
+本机仅做轻量检查，复用 IDE 自带的 Java 21 和 Maven，以及已有的 Node 24。系统默认 Node 20 不满足前端要求。依赖锁通过仅解析元数据生成，本机未安装项目 node_modules 或构建镜像。
 
-当前电脑命令路径中没有可用的Java 21、Maven和PostgreSQL客户端，已发现的JDK为Java 8，不满足工程要求。系统Node 20.18也不适用于本项目Vite配置；可复用Codex已有的Node 24运行时做轻量检查，不需要另装Node。
+## 在独立开发环境启动
 
-## 将来具备运行环境时
-
-以下是启动说明，本轮没有执行依赖安装、建库和启动服务。
+共享服务器已完成 PostgreSQL 17 和 Flyway V1 部署。以下建库步骤仅适用于新的独立开发库。各主机开发时使用自己的数据库，已部署的团队数据库由集成环境统一管理。
 
 需要Java 21、Maven 3.9+、Node 22.12+或24、PostgreSQL 17。先建立仅用于本项目的数据库角色与空库。使用数据库管理员在psql内执行：
 
@@ -69,15 +75,15 @@ BOOTSTRAP_ADMIN_PASSWORD=你生成的初始管理员口令
 mvn -f server/pom.xml spring-boot:run
 ```
 
-前端首次安装时生成并提交package-lock.json，再运行开发服务。当前没有伪造锁文件；Docker前端构建也会要求这份锁文件存在。
+在具备依赖安装条件的开发环境，前端使用仓库锁文件安装并启动。
 
 ```sh
 cd web
-npm install --ignore-scripts --no-audit --no-fund
+npm ci --ignore-scripts --no-audit --no-fund
 npm run dev
 ```
 
-访问http://127.0.0.1:5173，前端把/api转发至本机8080，保持同源Cookie和CSRF。正式部署必须HTTPS且COOKIE_SECURE=true。
+访问 http://127.0.0.1:5173，前端默认把 `/api` 转到本机 18080，避开 Coordica 管理台。换端口时，在启动 Spring 和 Vite 的两个终端设置同一 `SERVER_PORT` 环境变量。容器内部仍使用 8080。正式部署使用 HTTPS 和 `COOKIE_SECURE=true`。
 
 ## 第一条人工联调流程
 

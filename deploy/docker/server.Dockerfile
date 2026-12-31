@@ -9,5 +9,6 @@ FROM eclipse-temurin:21-jre-jammy
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /workspace/server/target/course-platform-server-0.1.0.jar /app/app.jar
 USER 10001:10001
+ENV SERVER_PORT=8080
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

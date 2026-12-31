@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const parserPath = process.argv[2];
 if (!parserPath) throw new Error('Pass an existing Babel bundle path; this script never installs dependencies.');
-const { babelParse } = require(path.resolve(parserPath));
+const { babelParse, traverse } = require(path.resolve(parserPath));
 const root = path.resolve('web/src');
 const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]);
 const files = walk(root).filter(file => /\.(ts|tsx|mjs)$/.test(file));
@@ -14,6 +14,17 @@ let imports = 0;
 for (const file of files) {
   const text = fs.readFileSync(file, 'utf8');
   const ast = babelParse(text, file, true);
+  // Parsing alone accepts <PageHeader/> even when its import is missing.
+  traverse(ast, {
+    JSXOpeningElement(element) {
+      let rootName = element.node.name;
+      while (rootName.type === 'JSXMemberExpression') rootName = rootName.object;
+      if (rootName.type !== 'JSXIdentifier' || !/^[A-Z]/.test(rootName.name)) return;
+      if (!element.scope.getBinding(rootName.name)) {
+        throw new Error(`Unbound JSX component ${rootName.name} in ${file}:${rootName.loc?.start.line}`);
+      }
+    },
+  });
   const sources = ast.program.body.flatMap(node => node.source?.value ? [node.source.value] : []);
   for (const match of text.matchAll(/import\(['"]([^'"]+)['"]\)/g)) sources.push(match[1]);
   for (const source of sources.filter(source => source.startsWith('.'))) {

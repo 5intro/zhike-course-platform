@@ -22,7 +22,7 @@ spring:
       max-request-size: 6MB
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}
-  port: 8080
+  port: ${SERVER_PORT:18080}
   forward-headers-strategy: framework
   tomcat:
     threads:

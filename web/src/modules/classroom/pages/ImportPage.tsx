@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { PageHeader } from '../../../shared/ui/Page';
 import { App, Alert, Button, Card, Popconfirm, Select, Space, Steps, Table, Tag, Upload } from 'antd';
 import { DownloadOutlined, UploadOutlined } from '@ant-design/icons';
 import { useSearchParams } from 'react-router-dom';
@@ -28,7 +29,10 @@ export default function ImportPage() {
     const url = URL.createObjectURL(new Blob([credentialsCsv(result.initialCredentials)], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = `initial-credentials-${result.id}.csv`; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  return <><div className="page-heading"><div><span className="eyebrow">STUDENT ROSTER</span><h1>名单导入</h1><p>先检查，再确认。已有学生只补充关联，不覆盖姓名和密码。</p></div><a href="/api/v1/student-imports/template"><Button icon={<DownloadOutlined/>}>下载CSV模板</Button></a></div>
+  return <>
+    <PageHeader eyebrow="STUDENT ROSTER" title="名单导入"
+      description="先检查，再确认。已有学生只补充关联，不覆盖姓名和密码。"
+      actions={<Button href="/api/v1/student-imports/template">下载 CSV 模板</Button>}/>
     <Steps className="section-gap" current={result ? 2 : preview ? 1 : 0} items={[{ title: '选择名单' }, { title: '检查并确认' }, { title: '导入结果' }]}/>
     <Card title="目标课程与班级" className="section-gap"><div className="two-columns"><div><label className="field-label">课程</label><Select style={{ width: '100%' }} aria-label="目标课程" placeholder="选择课程" value={courseId} disabled={busy} loading={courses.isPending} onChange={value => { setCourseId(value); setClassId(undefined); setPreview(undefined); setResult(undefined); }} options={(courses.data?.items ?? []).filter(c => c.status !== 'ARCHIVED').map(c => ({ value: c.id, label: `${c.title} · ${c.term}` }))}/></div>
       <div><label className="field-label">班级</label><Select style={{ width: '100%' }} aria-label="目标班级" placeholder="先在课程详情中关联班级" value={classes.data?.some(c => c.id === classId) ? classId : undefined} disabled={!courseId || busy} loading={classes.isPending} onChange={value => { setClassId(value); setPreview(undefined); setResult(undefined); }} options={(classes.data ?? []).map(c => ({ value: c.id, label: `${c.grade} · ${c.name}` }))}/></div></div>

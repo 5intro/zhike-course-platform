@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PageHeader, ListToolbar } from '../../../shared/ui/Page';
 import { App, Button, Form, Input, Modal, Table } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
@@ -13,8 +14,12 @@ export default function ClassesPage() {
   const [page, setPage] = useState(1); const [grade, setGrade] = useState(''); const [open, setOpen] = useState(false);
   const classes = useQuery({ queryKey: ['classes', user?.id, page, grade], queryFn: ({ signal }) => api<PageResult<Classroom>>(`/classes?page=${page}&grade=${encodeURIComponent(grade)}`, { signal }) });
   const create = useMutation({ mutationFn: (value: unknown) => api('/classes', { method: 'POST', body: value }), onSuccess: () => { setOpen(false); form.resetFields(); cache.invalidateQueries({ queryKey: ['classes'] }); cache.invalidateQueries({ queryKey: ['classes-picker'] }); message.success('班级已创建'); }, onError: e => message.error(errorText(e)) });
-  return <><div className="page-heading"><div><span className="eyebrow">CLASSES & STUDENTS</span><h1>班级与学生</h1><p>管理教学班级，查看学生名单与人数。</p></div><Button type="primary" size="large" icon={<PlusOutlined/>} onClick={() => setOpen(true)}>创建班级</Button></div>
-    <div className="list-toolbar"><span className="muted">共 {classes.data?.total ?? '—'} 个班级</span><Input.Search placeholder="按年级筛选，如 2026" aria-label="按年级筛选" allowClear style={{ maxWidth: 300 }} onSearch={value => { setGrade(value); setPage(1); }}/></div>
+  return <>
+    <PageHeader eyebrow="CLASSES & STUDENTS" title="班级与学生" count={classes.data?.total}
+      description="管理教学班级，查看学生名单与人数。"
+      actions={<Button type="primary" size="large" icon={<PlusOutlined/>} onClick={() => setOpen(true)}>创建班级</Button>}/>
+    <ListToolbar title={grade ? '筛选结果' : '全部班级'} searchLabel="按年级筛选" placeholder="按年级筛选，如 2026"
+      onSearch={value => { setGrade(value); setPage(1); }}/>
     {classes.isError ? <Failure error={classes.error} retry={() => classes.refetch()}/> : <Table rowKey="id" loading={classes.isPending} dataSource={classes.data?.items ?? []} scroll={{ x: 760 }} columns={[
       { title: '班级名称', dataIndex: 'name', render: (name: string, c: Classroom) => <Link to={`/classes/${c.id}`}>{name}</Link> }, { title: '年级', dataIndex: 'grade' }, { title: '专业', dataIndex: 'major' }, { title: '班主任', dataIndex: 'headTeacherName' }, { title: '学生人数', dataIndex: 'studentCount', render: (n: number) => `${n} 人` }, { title: '成立日期', dataIndex: 'foundedOn' },
     ]} pagination={{ current: page, pageSize: 20, total: classes.data?.total, showSizeChanger: false, onChange: setPage }}/>}

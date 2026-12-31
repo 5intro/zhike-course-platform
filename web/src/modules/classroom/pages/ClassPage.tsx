@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { PageHeader } from '../../../shared/ui/Page';
 import { App, Button, Card, Descriptions, Form, Input, Popconfirm, Space, Table, Tag } from 'antd';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../shared/auth/AuthProvider';
 import { api, errorText, type PageResult } from '../../../shared/http/client';
@@ -9,6 +10,7 @@ import type { Classroom, Member } from '../public';
 import type { Course } from '../../course/public';
 
 export default function ClassPage() {
+  const navigate = useNavigate();
   const { id } = useParams(); const { user } = useAuth(); const { message } = App.useApp(); const cache = useQueryClient(); const [page, setPage] = useState(1); const [form] = Form.useForm();
   const classroom = useQuery({ queryKey: ['class', user?.id, id], queryFn: ({ signal }) => api<Classroom>(`/classes/${id}`, { signal }) });
   const members = useQuery({ queryKey: ['members', user?.id, id, page], queryFn: ({ signal }) => api<PageResult<Member>>(`/classes/${id}/members?page=${page}`, { signal }) });
@@ -18,7 +20,10 @@ export default function ClassPage() {
   const remove = useMutation({ mutationFn: (studentId: string) => api(`/classes/${id}/members/${studentId}`, { method: 'DELETE' }), onSuccess: () => { refresh(); message.success('已移出班级，课程与历史记录保留'); }, onError: e => message.error(errorText(e)) });
   if (classroom.isPending) return <Loading/>; if (classroom.isError) return <Failure error={classroom.error} retry={() => classroom.refetch()}/>;
   const c = classroom.data;
-  return <><Link to="/classes" className="back-link">← 返回班级列表</Link><div className="page-heading"><div><span className="eyebrow">CLASSROOM</span><h1>{c.name}</h1><p>{c.grade} 级 · {c.major}</p></div><Link to={`/student-imports?classId=${id}`}><Button type="primary">导入学生名单</Button></Link></div>
+  return <>
+    <Link to="/classes" className="back-link">← 返回班级列表</Link>
+    <PageHeader eyebrow="CLASSROOM" title={c.name} description={`${c.grade} 级 · ${c.major}`}
+      actions={<Button type="primary" onClick={() => navigate(`/student-imports?classId=${id}`)}>导入学生名单</Button>}/>
     <Card className="section-gap"><Descriptions items={[{ key: 'teacher', label: '班主任', children: c.headTeacherName }, { key: 'count', label: '学生人数', children: `${c.studentCount} 人` }, { key: 'date', label: '成立日期', children: c.foundedOn }]}/></Card>
     <Card className="section-gap" title="关联课程" loading={courses.isPending}>{courses.isError ? <Failure error={courses.error} retry={() => courses.refetch()}/> : courses.data?.length ? <Space wrap>{courses.data.map(course => <Link key={course.id} to={`/courses/${course.id}`}><Tag>{course.title} · {course.term}</Tag></Link>)}</Space> : <span className="muted">尚未关联课程，请到课程详情中关联这个班级。</span>}</Card>
     <Card title="学生名单" extra={<span className="muted">按学号添加已有学生</span>}><Form form={form} layout="inline" className="section-gap" onFinish={v => add.mutate(v)}><Form.Item name="studentNo" rules={[{ required: true, pattern: /^[A-Za-z0-9_-]{1,40}$/, message: '请输入完整学号' }]}><Input aria-label="学生学号" placeholder="输入学号，保留前导零"/></Form.Item><Button htmlType="submit" loading={add.isPending}>添加已有学生</Button></Form>

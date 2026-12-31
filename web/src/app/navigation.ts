@@ -1,0 +1,31 @@
+import type { User } from '../shared/auth/AuthProvider';
+
+type Role = User['role'];
+export interface Section {
+  path: string;
+  title: string;
+  roles: readonly Role[];
+}
+
+// Keep navigation and direct URL access on the same role policy.
+// Object access (including membership in a course) stays on the server.
+const sections: readonly Section[] = [
+  { path: '/admin/users', title: '账号管理', roles: ['ADMIN'] },
+  { path: '/courses', title: '我的课程', roles: ['TEACHER', 'STUDENT'] },
+  { path: '/classes', title: '班级与学生', roles: ['TEACHER'] },
+  { path: '/student-imports', title: '名单导入', roles: ['TEACHER'] },
+  { path: '/account', title: '个人中心', roles: ['ADMIN', 'TEACHER', 'STUDENT'] },
+];
+
+export function visibleSections(role: Role, mustChangePassword = false) {
+  return sections.filter(s => s.roles.includes(role) && (!mustChangePassword || s.path === '/account'));
+}
+
+export function sectionForPath(pathname: string) {
+  const path = pathname.toLowerCase();
+  return sections.find(s => path === s.path || path.startsWith(s.path + '/'));
+}
+
+export function homeFor(role: Role, mustChangePassword = false) {
+  return mustChangePassword ? '/account' : role === 'ADMIN' ? '/admin/users' : '/courses';
+}

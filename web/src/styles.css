@@ -24,6 +24,22 @@ button,input,textarea {
   min-height:100vh;
 }
 
+.skip-to-content {
+  position:fixed;
+  top:10px;
+  left:10px;
+  z-index:20;
+  transform:translateY(-160%);
+  background:#264e3e;
+  color:white;
+  border-radius:8px;
+  padding:10px 16px;
+}
+
+.skip-to-content:focus {
+  transform:none;
+}
+
 .sidebar {
   width:244px;
   position:fixed;
@@ -156,6 +172,18 @@ footer {
   margin-bottom:30px;
 }
 
+.heading-copy {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+
+.heading-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  max-width:100%;
+}
+
 .page-heading h1 {
   font-size:30px;
   font-weight:600;
@@ -165,7 +193,7 @@ footer {
 
 .page-heading p {
   font-size:13px;
-  color:#7e8983;
+  color:#596c62;
   margin:0;
   line-height:1.8;
 }
@@ -174,7 +202,7 @@ footer {
   font-size:10px;
   font-weight:600;
   letter-spacing:2.5px;
-  color:#88978c;
+  color:#586f60;
 }
 
 .heading-count {
@@ -234,9 +262,14 @@ footer {
   gap:20px;
 }
 
-.list-toolbar h3 {
+.list-toolbar h2 {
   font-size:16px;
   font-weight:600;
+  margin:0;
+}
+
+.list-toolbar .ant-input-search {
+  max-width:300px;
 }
 
 .course-grid {
@@ -735,6 +768,10 @@ footer {
   .list-toolbar {
     gap:12px;
     flex-wrap:wrap;
+  }
+  .list-toolbar .ant-input-search {
+    max-width:none;
+    flex-basis:100%;
   }
   .login-page {
     display:block;

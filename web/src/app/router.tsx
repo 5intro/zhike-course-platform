@@ -1,8 +1,9 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Navigate, Outlet, createBrowserRouter } from 'react-router-dom';
+import { Navigate, Outlet, createBrowserRouter, useLocation } from 'react-router-dom';
 import { useAuth } from '../shared/auth/AuthProvider';
 import { Failure, Loading } from '../shared/ui/Feedback';
 import Shell from './Shell';
+import { homeFor, sectionForPath } from './navigation';
 
 const Login = lazy(() => import('../modules/identity/pages/LoginPage'));
 const Account = lazy(() => import('../modules/identity/pages/AccountPage'));
@@ -15,14 +16,21 @@ const Import = lazy(() => import('../modules/classroom/pages/ImportPage'));
 const wait = (node: ReactNode) => <Suspense fallback={<Loading/>}>{node}</Suspense>;
 function Guard({ role }: { role?: string }) {
   const { user, loading, error } = useAuth();
+  const { pathname } = useLocation();
   if (loading) return <Loading/>;
   if (error) return <Failure error={error} retry={() => window.location.reload()}/>;
   if (!user) return <Navigate to="/login" replace/>;
-  if (user.mustChangePassword && window.location.pathname !== '/account') return <Navigate to="/account" replace/>;
-  if (role && role !== user.role) return <Navigate to="/" replace/>;
+  if (user.mustChangePassword && pathname !== '/account') return <Navigate to="/account" replace/>;
+  const section = sectionForPath(pathname);
+  if ((section && !section.roles.includes(user.role)) || (role && role !== user.role)) {
+    return <Navigate to={homeFor(user.role)} replace/>;
+  }
   return <Outlet/>;
 }
-function Home() { const { user } = useAuth(); return <Navigate to={user?.role === 'ADMIN' ? '/admin/users' : '/courses'} replace/>; }
+function Home() {
+  const { user } = useAuth();
+  return <Navigate to={user ? homeFor(user.role, user.mustChangePassword) : '/login'} replace/>;
+}
 export const router = createBrowserRouter([
   { path: '/login', element: wait(<Login/>) },
   { element: <Guard/>, children: [{ element: <Shell/>, children: [
