@@ -6,16 +6,16 @@ import { Failure } from '../../../shared/ui/Feedback';
 import { editVersion, type DraftChanges, type EditorDraft } from '../editorPolicy';
 import { edgeLabel, type KnowledgeGraph } from '../model';
 import { createEdge, saveChapter, saveNode, type ChapterFields, type EdgeFields, type KnowledgeWrite, type NodeFields } from '../requests';
+import type { RunKnowledgeWrite } from '../useKnowledgeAccess';
 
 interface DialogProps {
   draft: EditorDraft;
   refreshError: Error | null;
   refreshing: boolean;
-  writeFailed: (error: Error) => void;
-  beginWrite: () => KnowledgeWrite;
+  canWrite: boolean;
+  write: RunKnowledgeWrite;
   close: () => void;
   update: (patch: DraftChanges) => void;
-  saved: () => Promise<boolean>;
   reload: () => void;
 }
 
@@ -25,7 +25,7 @@ interface Revision {
 }
 
 function WriteDialog<T extends NonNullable<EditorDraft['fields']>>({
-  title, initial, save, revision, draft, refreshError, refreshing, writeFailed, beginWrite, close, update, saved, reload, children,
+  title, initial, save, revision, draft, refreshError, refreshing, canWrite, write, close, update, reload, children,
 }: DialogProps & {
   title: string; initial: Partial<T>; save: (value: T, write: KnowledgeWrite, version?: number) => Promise<unknown>;
   revision?: Revision; children: ReactNode;
@@ -34,16 +34,11 @@ function WriteDialog<T extends NonNullable<EditorDraft['fields']>>({
   const { confirmed, error } = draft;
   const { message } = App.useApp();
   const mutation = useMutation({
-    mutationFn: (value: T) => save(value, beginWrite(), confirmed),
+    mutationFn: (value: T) => write(context => save(value, context, confirmed), close),
+    networkMode: 'always',
     retry: false,
-    onSuccess: async () => {
-      if (await saved()) {
-        close();
-        message.success('已保存');
-      }
-    },
+    onSuccess: refreshed => { if (refreshed) message.success('已保存'); },
     onError: failure => {
-      writeFailed(failure);
       update({ error: failure });
       if (failure instanceof ApiError && failure.fieldErrors) {
         form.setFields(Object.entries(failure.fieldErrors).map(([name, detail]) => ({ name, errors: [detail] })));
@@ -51,7 +46,7 @@ function WriteDialog<T extends NonNullable<EditorDraft['fields']>>({
     },
   });
   const version = editVersion(confirmed, revision?.latest, error);
-  const saveDisabled = refreshing || !!refreshError || version.blocked;
+  const saveDisabled = !canWrite || refreshing || !!refreshError || version.blocked;
   return <Modal open title={title} okText="保存" cancelText="取消" confirmLoading={mutation.isPending}
     okButtonProps={{ disabled: saveDisabled }} cancelButtonProps={{ disabled: mutation.isPending }}
     onOk={() => form.submit()} onCancel={() => { if (!mutation.isPending) close(); }}>

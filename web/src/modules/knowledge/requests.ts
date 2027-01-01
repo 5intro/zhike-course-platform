@@ -30,7 +30,7 @@ async function confirmSession(expected: SessionIdentity, signal: AbortSignal) {
     throw new Error('暂时无法确认当前登录身份，请重试');
   }
   if (user.id !== expected.id || user.role !== expected.role) {
-    throw new ApiError(403, 'SESSION_CHANGED', '登录账号或角色已变化，请刷新页面确认当前登录状态');
+    throw new ApiError(403, 'SESSION_CHANGED', '登录账号或角色已变化，请重新确认当前登录状态');
   }
   if (user.mustChangePassword) {
     throw new ApiError(403, 'PASSWORD_CHANGE_REQUIRED', '请先修改初始密码');

@@ -1,18 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sectionForPath } from '../src/app/navigation.ts';
-import { ApiError, clearCsrf } from '../src/shared/http/client.ts';
+import { ApiError, api, clearCsrf } from '../src/shared/http/client.ts';
 import {
-  canWriteGraph, checkGraphAccess, editVersion, graphView, nextGraphCheck, openDraft, retainDraft, workspaceKey,
+  canWriteGraph, checkGraphAccess, editVersion, graphView, nextGraphCheck, openDraft, restartGraphCheck, retainDraft, workspaceKey,
 } from '../src/modules/knowledge/editorPolicy.ts';
 import { layoutGraph } from '../src/modules/knowledge/graphLayout.ts';
 import { filterGraph } from '../src/modules/knowledge/model.ts';
-import { knowledgePath } from '../src/modules/knowledge/public.ts';
-import { knowledgeKey, readGraph, readVerifiedGraph, saveNode, removeEdge } from '../src/modules/knowledge/requests.ts';
+import { knowledgeAuthRecovery, knowledgePath, knowledgeRoutePattern } from '../src/modules/knowledge/public.ts';
+import { createEdge, knowledgeKey, readGraph, readVerifiedGraph, saveChapter, saveNode, removeEdge } from '../src/modules/knowledge/requests.ts';
+import { confirmedKnowledgeSession } from '../src/modules/knowledge/sessionRecovery.ts';
+import { KnowledgeWriteLock } from '../src/modules/knowledge/writeLock.ts';
 
 test('course graph links and cache keys preserve course and user scope', () => {
   const path = knowledgePath('9007199254740993');
   assert.equal(path, '/courses/9007199254740993/knowledge-graph');
+  assert.equal(knowledgeRoutePattern.replace(':id', '9007199254740993'), path);
   assert.deepEqual(sectionForPath(path)?.roles, ['TEACHER', 'STUDENT']);
   assert.notDeepEqual(knowledgeKey('u', '7', 'visit', 0), knowledgeKey('u', '8', 'visit', 0));
   assert.notDeepEqual(knowledgeKey('u', '7', 'visit', 0), knowledgeKey('v', '7', 'visit', 0));
@@ -671,5 +674,201 @@ test('parallel relation types and reverse edges receive independent ports and ro
   for (const { edge, points } of diagram.edges) {
     assert.equal(points.at(-2).x, points.at(-1).x, edge.id);
     assert.ok(points.at(-2).y > points.at(-1).y, edge.id);
+  }
+});
+
+test('pending graph delete blocks every competing write until its 404 or 403 is handled', async t => {
+  const lock = new KnowledgeWriteLock();
+  const transitions = [];
+  const run = request => lock.run(signal => request(teacherWrite(signal)), busy => transitions.push(busy));
+  const chapter = { id: '3', name: '原章节', sortOrder: 0, version: 1 };
+  const node = { id: '11', chapterId: '3', name: '原名称', description: '', status: 'ACTIVE', version: 2 };
+  const writes = [];
+  let pendingDelete;
+  let deleteDispatched;
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/me')) return Response.json({ data: teacherSession });
+    if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } });
+    writes.push(request.method);
+    assert.equal(request.method, 'DELETE');
+    deleteDispatched.resolve();
+    return pendingDelete.promise;
+  });
+
+  const competitors = [
+    context => saveChapter('7', chapter, undefined, context),
+    context => saveChapter('7', chapter, chapter, context),
+    context => saveNode('7', node, undefined, context),
+    context => saveNode('7', node, node, context),
+    context => createEdge('7', { sourceId: '11', targetId: '12', kind: 'RELATED' }, context),
+    context => removeEdge('7', '26', context),
+  ];
+  for (const status of [404, 403]) {
+    deleteDispatched = Promise.withResolvers();
+    pendingDelete = Promise.withResolvers();
+    let check = initialCheck;
+    const deleting = run(async context => {
+      try {
+        await removeEdge('7', '25', context);
+      } catch (error) {
+        check = nextGraphCheck(check, error);
+        throw error;
+      }
+    });
+    const rejected = assert.rejects(deleting, { status });
+    await deleteDispatched.promise;
+    for (const competitor of competitors) {
+      await assert.rejects(run(competitor), /正在处理图谱写入/);
+    }
+    pendingDelete.resolve(Response.json({ code: 'TEST_DENIAL' }, { status }));
+    await rejected;
+    assert.equal(check.attempt, initialCheck.attempt + 1);
+  }
+  assert.deepEqual(writes, ['DELETE', 'DELETE']);
+  assert.deepEqual(transitions, [true, false, true, false]);
+});
+
+test('a committed chapter with a late response keeps the graph write slot and reports success once', async t => {
+  const lock = new KnowledgeWriteLock();
+  const run = request => lock.run(signal => request(teacherWrite(signal)), () => {});
+  const response = Promise.withResolvers();
+  const committed = Promise.withResolvers();
+  const chapter = { id: '77', name: '新增章节', sortOrder: 0, version: 0 };
+  const writes = [];
+  let firstSignal;
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/me')) return Response.json({ data: teacherSession });
+    if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } });
+    writes.push(request.method);
+    if (request.method === 'POST') {
+      firstSignal = request.signal;
+      committed.resolve();
+      return response.promise;
+    }
+    return Response.json({ code: 'NOT_FOUND' }, { status: 404 });
+  });
+
+  const saving = run(context => saveChapter('7', chapter, undefined, context));
+  await committed.promise;
+  await assert.rejects(run(context => removeEdge('7', '25', context)), /正在处理图谱写入/);
+  await assert.rejects(run(context => saveChapter('7', chapter, undefined, context)), /正在处理图谱写入/);
+  assert.deepEqual(writes, ['POST']);
+  assert.equal(firstSignal.aborted, false);
+  response.resolve(Response.json({ data: chapter }));
+  assert.deepEqual(await saving, chapter);
+  await assert.rejects(run(context => removeEdge('7', '25', context)), { status: 404 });
+  assert.equal(firstSignal.aborted, false);
+  assert.deepEqual(writes, ['POST', 'DELETE']);
+});
+
+test('global auth reconnect 503 parks the graph route and restores the same draft only after a fresh graph check', async t => {
+  const scope = workspaceKey(teacherSession.id, teacherSession.role, '7');
+  const original = { id: '11', chapterId: '3', name: '原名称', description: '', status: 'ACTIVE', version: 3 };
+  const draft = { ...openDraft(scope, { type: 'node', current: original }), fields: { name: '未保存输入' } };
+  const latest = { ...original, version: 4 };
+  const graph = { ...emptyGraph, nodes: [latest] };
+  const write = teacherWrite();
+  const retrySession = Promise.withResolvers();
+  const confirmCourse = Promise.withResolvers();
+  let globalReads = 0;
+  let graphReads = 0;
+  let edits = 0;
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/me')) {
+      if (request.signal) return Response.json({ data: teacherSession });
+      if (globalReads++ === 0) return Response.json({ code: 'DATABASE_UNAVAILABLE' }, { status: 503 });
+      return retrySession.promise;
+    }
+    if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } });
+    if (path.endsWith('/knowledge-graph')) {
+      graphReads++;
+      return confirmCourse.promise;
+    }
+    assert.equal(request.method, 'PATCH');
+    edits++;
+    return Response.json({ code: 'NOT_FOUND' }, { status: 404 });
+  });
+
+  let paused;
+  await assert.rejects(saveNode('7', { ...original, ...draft.fields }, original, write), error => {
+    paused = nextGraphCheck(initialCheck, error);
+    return error.status === 404;
+  });
+  assert.deepEqual(graphView(paused, undefined, null, 'paused'), { mode: 'recheck', fetchStatus: 'paused' });
+
+  let blocked;
+  await assert.rejects(api('/me'), error => {
+    assert.equal(error.status, 503);
+    assert.equal(knowledgeAuthRecovery(true, teacherSession, error), true);
+    assert.equal(knowledgeAuthRecovery(false, teacherSession, error), false);
+    blocked = { status: 'error', data: teacherSession, error };
+    return true;
+  });
+  assert.equal(confirmedKnowledgeSession(teacherSession, blocked), false);
+  const reopened = restartGraphCheck(paused);
+  const recovery = api('/me');
+  assert.equal(knowledgeAuthRecovery(true, blocked.data, blocked.error), true);
+  assert.equal(graphReads, 0);
+
+  retrySession.resolve(Response.json({ data: teacherSession }));
+  const restoredSession = await recovery;
+  assert.equal(knowledgeAuthRecovery(true, restoredSession, null), false);
+  assert.equal(confirmedKnowledgeSession(teacherSession, { status: 'success', data: restoredSession }), true);
+
+  const cached = { status: 'success', fetchStatus: 'idle', data: { mode: 'content', data: graph } };
+  assert.notDeepEqual(readKey(paused), readKey(reopened));
+  assert.equal(canWriteGraph(paused, reopened, cached), false);
+  const verification = readVerifiedGraph('7', restoredSession, write.signal);
+  assert.equal(graphView(reopened, undefined, null, 'fetching').mode, 'recheck');
+  confirmCourse.resolve(Response.json({ data: graph }));
+  const verified = await verification;
+  assert.equal(canWriteGraph(reopened, reopened, { status: 'success', fetchStatus: 'idle', data: verified }), true);
+  assert.strictEqual(retainDraft(scope, draft, verified), draft);
+  assert.deepEqual(editVersion(draft.confirmed, latest.version, null), { blocked: true, confirm: 4 });
+  assert.equal(graphReads, 1);
+  assert.equal(edits, 1);
+});
+
+test('global auth recovery never carries the previous graph draft into an unconfirmed or changed scope', async t => {
+  const scope = workspaceKey(teacherSession.id, teacherSession.role, '7');
+  const original = { id: '11', chapterId: '3', name: '原名称', description: '', status: 'ACTIVE', version: 3 };
+  const draft = { ...openDraft(scope, { type: 'node', current: original }), fields: { name: '教师草稿' } };
+  const denied = () => Response.json({ code: 'NOT_FOUND' }, { status: 404 });
+  const graph = { ...emptyGraph, nodes: [original] };
+  let session = teacherSession;
+  let globalResponse = () => Response.json({ code: 'DATABASE_UNAVAILABLE' }, { status: 503 });
+  let graphResponse = denied;
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/me')) return request.signal ? Response.json({ data: session }) : globalResponse();
+    return graphResponse();
+  });
+  await assert.rejects(api('/me'), error => {
+    assert.equal(knowledgeAuthRecovery(true, teacherSession, error), true);
+    assert.equal(knowledgeAuthRecovery(true, null, error), false);
+    assert.equal(knowledgeAuthRecovery(true, { ...teacherSession, mustChangePassword: true }, error), false);
+    return true;
+  });
+  globalResponse = () => Response.json({ code: 'FORBIDDEN' }, { status: 403 });
+  await assert.rejects(api('/me'), error => {
+    assert.equal(knowledgeAuthRecovery(true, teacherSession, error), false);
+    return true;
+  });
+  globalResponse = () => Response.json({ data: session });
+  const signal = new AbortController().signal;
+
+  for (session of [{ ...teacherSession, id: 'v' }, { ...teacherSession, role: 'STUDENT' }]) {
+    const nextIdentity = await api('/me');
+    assert.equal(confirmedKnowledgeSession(teacherSession, { status: 'success', data: nextIdentity }), false);
+    const nextScope = workspaceKey(nextIdentity.id, nextIdentity.role, '7');
+    graphResponse = () => Response.json({ data: graph });
+    assert.equal(retainDraft(nextScope, draft, await readVerifiedGraph('7', nextIdentity, signal)), undefined);
+  }
+
+  session = teacherSession;
+  assert.deepEqual(await api('/me'), teacherSession);
+  for (const outcome of [denied, () => Response.json({ data: { ...graph, courseStatus: 'ARCHIVED' } }),
+    () => Response.json({ data: emptyGraph })]) {
+    graphResponse = outcome;
+    assert.equal(retainDraft(scope, draft, await readVerifiedGraph('7', teacherSession, signal)), undefined);
   }
 });

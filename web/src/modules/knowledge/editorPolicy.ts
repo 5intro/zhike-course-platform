@@ -78,6 +78,10 @@ export function graphView(check: GraphCheck, access: GraphAccess | undefined, er
   return { mode: 'loading' } as const;
 }
 
+export function restartGraphCheck(current: GraphCheck): GraphCheck {
+  return current.denial ? current : { attempt: current.attempt + 1 };
+}
+
 export function nextGraphCheck(current: GraphCheck, error: Error): GraphCheck {
   if (current.denial || !(error instanceof ApiError)) return current;
   if (error.status === 401 || (error.status === 403 &&
@@ -85,7 +89,7 @@ export function nextGraphCheck(current: GraphCheck, error: Error): GraphCheck {
     return { attempt: current.attempt + 1, denial: error };
   }
   // Write 403 can be CSRF. Write 404 can be a missing object in an accessible course.
-  if (error.status === 403 || error.status === 404) return { attempt: current.attempt + 1 };
+  if (error.status === 403 || error.status === 404) return restartGraphCheck(current);
   return current;
 }
 

@@ -15,9 +15,9 @@ export function NodeDetails({ node, chapter, close, edit }: {
   </Modal>;
 }
 
-export function RelationsList({ edges, nodes, remove, pending }: {
+export function RelationsList({ edges, nodes, remove, pending, disabled }: {
   edges: KnowledgeEdge[]; nodes: ReadonlyMap<string, KnowledgeNode>;
-  remove?: (id: string) => Promise<void>; pending?: string;
+  remove?: (id: string) => Promise<void>; pending?: string; disabled: boolean;
 }) {
   function label(edge: KnowledgeEdge) {
     const symbol = edge.kind === 'PREREQUISITE' ? '→' : '↔';
@@ -27,8 +27,8 @@ export function RelationsList({ edges, nodes, remove, pending }: {
     <List dataSource={edges} rowKey="id" pagination={edges.length > 10 ? { pageSize: 10 } : false}
       locale={{ emptyText: <EmptyState description="当前范围没有知识点关系"/> }}
       renderItem={edge => <List.Item extra={remove && <Popconfirm title="删除这条关系？" description={label(edge)}
-        onConfirm={() => remove(edge.id)}>
-        <Button danger type="link" disabled={pending !== undefined} loading={pending === edge.id}>删除关系</Button>
+        disabled={disabled} onConfirm={() => { if (!disabled) return remove(edge.id); }}>
+        <Button danger type="link" disabled={disabled} loading={pending === edge.id}>删除关系</Button>
       </Popconfirm>}>
         <Space wrap><StatusTag label={edgeLabel[edge.kind]}/><span>{label(edge)}</span></Space>
       </List.Item>}/>

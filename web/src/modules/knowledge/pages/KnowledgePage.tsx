@@ -16,16 +16,18 @@ import './knowledge.css';
 
 export default function KnowledgePage() {
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user, error } = useAuth();
   if (!id || !user) return null;
   const scope = workspaceKey(user.id, user.role, id);
-  return <KnowledgeWorkspace key={scope} scope={scope} courseId={id} user={user}/>;
+  return <KnowledgeWorkspace key={scope} scope={scope} courseId={id} user={user} authBlocked={!!error}/>;
 }
 
-function KnowledgeWorkspace({ scope, courseId, user }: { scope: string; courseId: string; user: SessionIdentity }) {
+function KnowledgeWorkspace({ scope, courseId, user, authBlocked }: {
+  scope: string; courseId: string; user: SessionIdentity; authBlocked: boolean;
+}) {
   const isTeacher = user.role === 'TEACHER';
   const [draft, setDraft] = useState<EditorDraft>();
-  const access = useKnowledgeAccess(user, courseId, result => {
+  const access = useKnowledgeAccess(user, courseId, authBlocked, result => {
     setDraft(current => retainDraft(scope, current, result));
   });
   const { view } = access;
@@ -37,6 +39,9 @@ function KnowledgeWorkspace({ scope, courseId, user }: { scope: string; courseId
     });
   };
 
+  // Unmount graph content and its dialogs (including their portals) while keeping the draft in memory.
+  if (authBlocked) return null;
+
   return <>
     <Link to={`/courses/${encodeURIComponent(courseId)}`} className="back-link">← 返回课程</Link>
     {view.mode === 'recheck' && <AccessRecheck fetchStatus={view.fetchStatus} retry={access.reload}/>}
@@ -46,8 +51,8 @@ function KnowledgeWorkspace({ scope, courseId, user }: { scope: string; courseId
       writable={isTeacher && view.data.courseStatus !== 'ARCHIVED'}
       access={access} openEditor={target => setDraft(openDraft(scope, target))} editorOpen={!!editor}/>}
     {editor && view.mode === 'content' && <KnowledgeEditor draft={editor} graph={view.data}
-      refreshError={access.refreshError} refreshing={access.refreshing} writeFailed={access.writeFailed}
-      beginWrite={access.beginWrite} saved={access.refresh} reload={access.reload}
+      refreshError={access.refreshError} refreshing={access.refreshing} canWrite={access.canWrite}
+      write={access.write} reload={access.reload}
       close={() => updateDraft()} update={updateDraft}/>}
   </>;
 }
@@ -67,16 +72,16 @@ function KnowledgeContent({ data, writable, access, openEditor, editorOpen }: {
   editorOpen: boolean;
 }) {
   const { courseId } = data;
-  const { refreshError, writeFailed, reload, refresh, canWrite, beginWrite } = access;
+  const { refreshError, reload, canWrite, write } = access;
   const [chapterId, setChapterId] = useState<string>();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string>();
   const { message } = App.useApp();
   const deletion = useMutation({
-    mutationFn: (id: string) => removeEdge(courseId, id, beginWrite()),
+    mutationFn: (id: string) => write(context => removeEdge(courseId, id, context)),
+    networkMode: 'always',
     retry: false,
-    onSuccess: async () => { if (await refresh()) message.success('关系已删除'); },
-    onError: writeFailed,
+    onSuccess: refreshed => { if (refreshed) message.success('关系已删除'); },
   });
   const { nodes, edges } = filterGraph(data, chapterId, query);
   const chapters = new Map(data.chapters.map(chapter => [chapter.id, chapter]));
@@ -122,7 +127,8 @@ function KnowledgeContent({ data, writable, access, openEditor, editorOpen }: {
     {deletion.isError && <Failure error={deletion.error} retry={reload}/>}
     <RelationsList key={JSON.stringify([chapterId, query])} edges={edges} nodes={byId}
       pending={deletion.isPending ? deletion.variables : undefined}
-      remove={canWrite ? async id => { await deletion.mutateAsync(id).catch(() => undefined); } : undefined}/>
+      disabled={!canWrite}
+      remove={writable ? async id => { await deletion.mutateAsync(id).catch(() => undefined); } : undefined}/>
     {detail && <NodeDetails node={detail} chapter={chapters.get(detail.chapterId)?.name} close={() => setSelected(undefined)}
       edit={canWrite ? () => { setSelected(undefined); openEditor({ type: 'node', current: detail }); } : undefined}/>}
   </>;
