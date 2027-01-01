@@ -10,7 +10,7 @@ import { KnowledgeEditor } from '../components/KnowledgeEditor';
 import { NodeDetails, RelationsList } from '../components/KnowledgeLists';
 import { openDraft, retainDraft, workspaceKey, type DraftChanges, type Editor, type EditorDraft } from '../editorPolicy';
 import { filterGraph, type KnowledgeGraph, type KnowledgeNode } from '../model';
-import { removeEdge } from '../requests';
+import { removeEdge, type SessionIdentity } from '../requests';
 import { useKnowledgeAccess } from '../useKnowledgeAccess';
 import './knowledge.css';
 
@@ -19,12 +19,13 @@ export default function KnowledgePage() {
   const { user } = useAuth();
   if (!id || !user) return null;
   const scope = workspaceKey(user.id, user.role, id);
-  return <KnowledgeWorkspace key={scope} scope={scope} courseId={id} userId={user.id} isTeacher={user.role === 'TEACHER'}/>;
+  return <KnowledgeWorkspace key={scope} scope={scope} courseId={id} user={user}/>;
 }
 
-function KnowledgeWorkspace({ scope, courseId, userId, isTeacher }: { scope: string; courseId: string; userId: string; isTeacher: boolean }) {
+function KnowledgeWorkspace({ scope, courseId, user }: { scope: string; courseId: string; user: SessionIdentity }) {
+  const isTeacher = user.role === 'TEACHER';
   const [draft, setDraft] = useState<EditorDraft>();
-  const access = useKnowledgeAccess(userId, courseId, isTeacher, result => {
+  const access = useKnowledgeAccess(user, courseId, result => {
     setDraft(current => retainDraft(scope, current, result));
   });
   const { view } = access;
