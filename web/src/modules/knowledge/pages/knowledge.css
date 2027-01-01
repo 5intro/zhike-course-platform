@@ -1,0 +1,26 @@
+.knowledge-diagram-scroll {
+  overflow: auto;
+  max-height: 27rem;
+}
+
+.knowledge-diagram {
+  position: relative;
+}
+
+.knowledge-diagram-node.ant-btn {
+  position: absolute;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.knowledge-diagram-label {
+  fill: #303b38;
+  font-size: 12px;
+}
+
+.knowledge-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
