@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { createElement as element, Fragment, lazy, Suspense, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Navigate, Outlet, createBrowserRouter, matchPath, useLocation } from 'react-router-dom';
 import { useAuth } from '../shared/auth/AuthProvider';
@@ -16,49 +16,48 @@ const Knowledge = lazy(() => import('../modules/knowledge/pages/KnowledgePage'))
 const Classes = lazy(() => import('../modules/classroom/pages/ClassesPage'));
 const Classroom = lazy(() => import('../modules/classroom/pages/ClassPage'));
 const Import = lazy(() => import('../modules/classroom/pages/ImportPage'));
-const wait = (node: ReactNode) => <Suspense fallback={<Loading/>}>{node}</Suspense>;
+const wait = (node: ReactNode) => element(Suspense, { fallback: element(Loading) }, node);
 function Guard({ role }: { role?: string }) {
   const { user, loading, error } = useAuth();
   const { pathname } = useLocation();
   const knowledge = !role && !!matchPath(knowledgeRoutePattern, pathname);
   const recovering = knowledgeAuthRecovery(knowledge, user, error);
-  if (loading) return <Loading/>;
+  if (loading) return element(Loading);
   if (error && !recovering) return knowledge
-    ? <KnowledgeSessionRetry error={error}/>
-    : <Failure error={error} retry={() => window.location.reload()}/>;
-  if (!user) return <Navigate to="/login" replace/>;
-  if (user.mustChangePassword && pathname !== '/account') return <Navigate to="/account" replace/>;
+    ? element(KnowledgeSessionRetry, { error })
+    : element(Failure, { error, retry: () => window.location.reload() });
+  if (!user) return element(Navigate, { to: '/login', replace: true });
+  if (user.mustChangePassword && pathname !== '/account') return element(Navigate, { to: '/account', replace: true });
   const section = sectionForPath(pathname);
   if ((section && !section.roles.includes(user.role)) || (role && role !== user.role)) {
-    return <Navigate to={homeFor(user.role)} replace/>;
+    return element(Navigate, { to: homeFor(user.role), replace: true });
   }
   // Keep only the graph workspace mounted through a recoverable global auth error.
-  if (knowledge) return <>
-    <div hidden={recovering}><Outlet/></div>
-    {recovering && <KnowledgeSessionRetry error={error}/>}
-  </>;
-  return <Outlet/>;
+  if (knowledge) return element(Fragment, null,
+    element('div', { hidden: recovering }, element(Outlet)),
+    recovering && element(KnowledgeSessionRetry, { error }));
+  return element(Outlet);
 }
 function KnowledgeSessionRetry({ error }: { error: unknown }) {
   const cache = useQueryClient();
-  return <Failure error={error} retry={() => {
+  return element(Failure, { error, retry: () => {
     void cache.refetchQueries({ queryKey: ['me'], exact: true }, { cancelRefetch: false });
-  }}/>;
+  } });
 }
 function Home() {
   const { user } = useAuth();
-  return <Navigate to={user ? homeFor(user.role, user.mustChangePassword) : '/login'} replace/>;
+  return element(Navigate, { to: user ? homeFor(user.role, user.mustChangePassword) : '/login', replace: true });
 }
 export const router = createBrowserRouter([
-  { path: '/login', element: wait(<Login/>) },
-  { element: <Guard/>, children: [{ element: <Shell/>, children: [
-    { index: true, element: <Home/> }, { path: 'account', element: wait(<Account/>) },
-    { path: 'courses', element: wait(<Courses/>) }, { path: 'courses/:id', element: wait(<Course/>) },
-    { path: knowledgeRoutePattern, element: wait(<Knowledge/>) },
-    { element: <Guard role="TEACHER"/>, children: [
-      { path: 'classes', element: wait(<Classes/>) }, { path: 'classes/:id', element: wait(<Classroom/>) }, { path: 'student-imports', element: wait(<Import/>) },
+  { path: '/login', element: wait(element(Login)) },
+  { element: element(Guard), children: [{ element: element(Shell), children: [
+    { index: true, element: element(Home) }, { path: 'account', element: wait(element(Account)) },
+    { path: 'courses', element: wait(element(Courses)) }, { path: 'courses/:id', element: wait(element(Course)) },
+    { path: knowledgeRoutePattern, element: wait(element(Knowledge)) },
+    { element: element(Guard, { role: 'TEACHER' }), children: [
+      { path: 'classes', element: wait(element(Classes)) }, { path: 'classes/:id', element: wait(element(Classroom)) }, { path: 'student-imports', element: wait(element(Import)) },
     ] },
-    { element: <Guard role="ADMIN"/>, children: [{ path: 'admin/users', element: wait(<Users/>) }] },
-    { path: '*', element: <Navigate to="/" replace/> },
+    { element: element(Guard, { role: 'ADMIN' }), children: [{ path: 'admin/users', element: wait(element(Users)) }] },
+    { path: '*', element: element(Navigate, { to: '/', replace: true }) },
   ] }] },
 ]);

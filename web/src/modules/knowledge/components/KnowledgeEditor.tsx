@@ -122,16 +122,24 @@ export function KnowledgeEditor({ graph, ...dialog }: DialogProps & { graph: Kno
   const chapters = new Map(graph.chapters.map(chapter => [chapter.id, chapter.name]));
   const nodeOptions = graph.nodes.filter(node => node.status === 'ACTIVE')
     .map(node => ({ value: node.id, label: `${chapters.get(node.chapterId)} · ${node.name}` }));
-  return <WriteDialog<EdgeFields> {...dialog} title="新增关系" initial={{ kind: 'PREREQUISITE' }}
+  const isActiveEndpoint = (value?: string) => nodeOptions.some(node => node.value === value);
+  const activeEndpoint = {
+    validator: (_: unknown, value?: string) => !value || isActiveEndpoint(value)
+      ? Promise.resolve() : Promise.reject(new Error('请选择启用的知识点')),
+  };
+  const { sourceId, targetId } = dialog.draft.fields ?? {};
+  const canSave = dialog.canWrite && sourceId !== targetId && isActiveEndpoint(sourceId) && isActiveEndpoint(targetId);
+  return <WriteDialog<EdgeFields> key={dialog.draft.edgeReset ?? 0}
+    {...dialog} canWrite={canSave} title="新增关系" initial={{ kind: 'PREREQUISITE' }}
     save={(value, write) => createEdge(courseId, value, write)}>
     <Form.Item name="kind" label="关系类型" rules={[{ required: true }]}>
       <Select options={Object.entries(edgeLabel).map(([value, label]) => ({ value, label }))}/>
     </Form.Item>
-    <Form.Item name="sourceId" label="起点（先修关系中的先学知识点）" rules={[{ required: true }]}>
+    <Form.Item name="sourceId" label="起点（先修关系中的先学知识点）" rules={[{ required: true }, activeEndpoint]}>
       <Select showSearch optionFilterProp="label" options={nodeOptions}/>
     </Form.Item>
     <Form.Item name="targetId" label="终点" dependencies={['sourceId']} rules={[
-      { required: true },
+      { required: true }, activeEndpoint,
       ({ getFieldValue }) => ({
         validator: (_, value) => value && value === getFieldValue('sourceId')
           ? Promise.reject(new Error('请选择另一个知识点')) : Promise.resolve(),

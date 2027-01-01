@@ -18,6 +18,7 @@ export interface DraftChanges {
 export interface EditorDraft extends DraftChanges {
   scope: string;
   editor: Editor;
+  edgeReset?: number;
 }
 
 export function workspaceKey(userId: string, role: string, courseId: string) {
@@ -98,10 +99,26 @@ export function retainDraft(scope: string, draft: EditorDraft | undefined, acces
   if (access.mode === 'failure') return accessDenied(access.error) ? undefined : draft;
   if (access.data.courseStatus === 'ARCHIVED') return;
   const { editor } = draft;
-  if (editor.type === 'edge' || !editor.current) return draft;
+  if (editor.type === 'edge') return retainEdgeEndpoints(draft, access.data.nodes);
+  if (!editor.current) return draft;
   const id = editor.current.id;
   const records = editor.type === 'chapter' ? access.data.chapters : access.data.nodes;
   return records.some(record => record.id === id) ? draft : undefined;
+}
+
+function retainEdgeEndpoints(draft: EditorDraft, nodes: KnowledgeNode[]): EditorDraft {
+  const { sourceId, targetId } = draft.fields ?? {};
+  if (!sourceId && !targetId) return draft;
+  const active = new Set(nodes.filter(node => node.status === 'ACTIVE').map(node => node.id));
+  const source = sourceId && !active.has(sourceId) ? undefined : sourceId;
+  const target = targetId && !active.has(targetId) ? undefined : targetId;
+  if (source === sourceId && target === targetId) return draft;
+  return {
+    ...draft,
+    fields: { ...draft.fields, sourceId: source, targetId: target },
+    edgeReset: (draft.edgeReset ?? 0) + 1,
+    error: new Error('所选起点或终点已不可用，请重新选择'),
+  };
 }
 
 export function editVersion(confirmed: number | undefined, latest: number | undefined, error: unknown) {
