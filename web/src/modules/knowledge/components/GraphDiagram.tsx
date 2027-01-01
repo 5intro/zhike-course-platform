@@ -21,8 +21,11 @@ export function GraphDiagram({ nodes, edges, open }: {
             fill="none" stroke={prerequisite ? '#326454' : '#7b8080'} strokeWidth={2}
             strokeDasharray={prerequisite ? undefined : '5 4'} markerEnd={prerequisite ? `url(#${arrow})` : undefined}/>;
         })}
-        {diagram.edges.map(({ edge, label }) => <text key={edge.id} {...label}
-          className="knowledge-diagram-label" textAnchor="middle" dominantBaseline="central">{edgeLabel[edge.kind]}</text>)}
+        {diagram.edges.map(({ edge, label }) => <g key={edge.id} pointerEvents="none">
+          <rect {...label} rx={4} fill="#fff"/>
+          <text x={label.x + label.width / 2} y={label.y + label.height / 2} textLength={24} lengthAdjust="spacingAndGlyphs"
+            className="knowledge-diagram-label" textAnchor="middle" dominantBaseline="central">{edgeLabel[edge.kind]}</text>
+        </g>)}
       </svg>
       {diagram.nodes.map(({ node, x, y, width, height }) =>
         <Button key={node.id} title={node.name} onClick={() => open(node)}

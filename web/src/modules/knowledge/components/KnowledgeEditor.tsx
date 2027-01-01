@@ -3,7 +3,7 @@ import { App, Button, Form, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation } from '@tanstack/react-query';
 import { ApiError } from '../../../shared/http/client';
 import { Failure } from '../../../shared/ui/Feedback';
-import { accessDenied, editVersion } from '../editorPolicy';
+import { editVersion } from '../editorPolicy';
 import { edgeLabel, type Chapter, type KnowledgeGraph, type KnowledgeNode } from '../model';
 import { createEdge, saveChapter, saveNode, type ChapterFields, type EdgeFields, type NodeFields } from '../requests';
 
@@ -15,7 +15,7 @@ export type Editor =
 interface DialogProps {
   refreshError: Error | null;
   refreshing: boolean;
-  deny: (error: Error) => void;
+  writeFailed: (error: Error) => void | Promise<void>;
   close: () => void;
   saved: () => Promise<void>;
   reload: () => void;
@@ -28,7 +28,7 @@ interface Revision {
 }
 
 function WriteDialog<T extends object>({
-  title, initial, save, revision, refreshError, refreshing, deny, close, saved, reload, children,
+  title, initial, save, revision, refreshError, refreshing, writeFailed, close, saved, reload, children,
 }: DialogProps & {
   title: string; initial: Partial<T>; save: (value: T, version?: number) => Promise<unknown>;
   revision?: Revision; children: ReactNode;
@@ -45,13 +45,10 @@ function WriteDialog<T extends object>({
       message.success('已保存');
     },
     onError: error => {
-      if (accessDenied(error)) {
-        deny(error);
-        return;
-      }
       if (error instanceof ApiError && error.fieldErrors) {
         form.setFields(Object.entries(error.fieldErrors).map(([name, detail]) => ({ name, errors: [detail] })));
       }
+      return writeFailed(error);
     },
   });
   const conflict = mutation.error instanceof ApiError && mutation.error.status === 409;

@@ -8,7 +8,7 @@ import { ListToolbar, PageHeader, StatusTag } from '../../../shared/ui/Page';
 import { GraphDiagram } from '../components/GraphDiagram';
 import { KnowledgeEditor, type Editor } from '../components/KnowledgeEditor';
 import { NodeDetails, RelationsList } from '../components/KnowledgeLists';
-import { accessDenied, graphView } from '../editorPolicy';
+import { checkGraphAccess, graphView, writeAccessAction, type GraphAccess } from '../editorPolicy';
 import { filterGraph, type KnowledgeGraph, type KnowledgeNode } from '../model';
 import { knowledgeKey, readGraph, removeEdge } from '../requests';
 import './knowledge.css';
@@ -21,34 +21,46 @@ export default function KnowledgePage() {
 }
 
 function KnowledgeWorkspace({ courseId, userId, isTeacher }: { courseId: string; userId: string; isTeacher: boolean }) {
-  const [denied, setDenied] = useState<Error>();
   const cache = useQueryClient();
   const key = knowledgeKey(userId, courseId);
+  // A failed refetch can retain data, but only a data update can confirm access for this visit.
+  const [entryUpdateCount] = useState(() => cache.getQueryState(key)?.dataUpdateCount ?? 0);
   const graph = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => readGraph(courseId, signal),
+    queryFn: ({ signal }) => checkGraphAccess(courseId, readGraph(courseId, signal)),
     refetchOnMount: 'always',
     retry: false,
   });
-  const view = graphView(courseId, graph.data, graph.error, graph.isFetchedAfterMount);
+  const updatedSinceEntry = (cache.getQueryState(key)?.dataUpdateCount ?? 0) > entryUpdateCount;
+  const readError = graph.isFetchedAfterMount ? graph.error : null;
+  const view = graphView(graph.data, readError, updatedSinceEntry);
   const reload = () => { void graph.refetch(); };
-  const failure = denied ?? (view.mode === 'failure' ? view.error : undefined);
+  const filter = { queryKey: key, exact: true };
+  const refresh = () => cache.invalidateQueries(filter);
+  const writeFailed = (error: Error) => {
+    const action = writeAccessAction(error);
+    if (action === 'recheck') return refresh();
+    if (action === 'deny') {
+      void cache.cancelQueries(filter);
+      cache.setQueryData<GraphAccess>(key, { mode: 'failure', error });
+    }
+  };
 
   return <>
     <Link to={`/courses/${encodeURIComponent(courseId)}`} className="back-link">← 返回课程</Link>
-    {failure ? <Failure error={failure} retry={reload}/> : view.mode === 'content' ?
+    {view.mode === 'failure' ? <Failure error={view.error} retry={reload}/> : view.mode === 'content' ?
       <KnowledgeContent data={view.data} writable={isTeacher && view.data.courseStatus !== 'ARCHIVED'}
-        refreshError={graph.error} refreshing={graph.isFetching} deny={setDenied} reload={reload}
-        refresh={() => cache.invalidateQueries({ queryKey: key, exact: true })}/> : <Loading/>}
+        refreshError={readError} refreshing={graph.isFetching || graph.isPaused} writeFailed={writeFailed}
+        reload={reload} refresh={refresh}/> : <Loading/>}
   </>;
 }
 
-function KnowledgeContent({ data, writable, refreshError, refreshing, deny, reload, refresh }: {
+function KnowledgeContent({ data, writable, refreshError, refreshing, writeFailed, reload, refresh }: {
   data: KnowledgeGraph;
   writable: boolean;
   refreshError: Error | null;
   refreshing: boolean;
-  deny: (error: Error) => void;
+  writeFailed: (error: Error) => void | Promise<void>;
   reload: () => void;
   refresh: () => Promise<void>;
 }) {
@@ -63,7 +75,7 @@ function KnowledgeContent({ data, writable, refreshError, refreshing, deny, relo
     mutationFn: (id: string) => removeEdge(courseId, id),
     retry: false,
     onSuccess: async () => { await refresh(); message.success('关系已删除'); },
-    onError: error => { if (accessDenied(error)) deny(error); },
+    onError: writeFailed,
   });
   const showEditor = writable && editor;
   const { nodes, edges } = filterGraph(data, chapterId, query);
@@ -114,6 +126,6 @@ function KnowledgeContent({ data, writable, refreshError, refreshing, deny, relo
     {detail && <NodeDetails node={detail} chapter={chapters.get(detail.chapterId)?.name} close={() => setSelected(undefined)}
       edit={canWrite ? () => { setSelected(undefined); setEditor({ type: 'node', current: detail }); } : undefined}/>}
     {showEditor && <KnowledgeEditor editor={showEditor} graph={data} close={() => setEditor(undefined)}
-      refreshError={refreshError} refreshing={refreshing} deny={deny} saved={refresh} reload={reload}/>}
+      refreshError={refreshError} refreshing={refreshing} writeFailed={writeFailed} saved={refresh} reload={reload}/>}
   </>;
 }

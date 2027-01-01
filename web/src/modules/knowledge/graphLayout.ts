@@ -2,8 +2,10 @@ import type { KnowledgeEdge, KnowledgeNode } from './model';
 
 const columns = 4;
 const boxHeight = 36;
-const portSpacing = 14;
-const rowSpacing = 22;
+const labelWidth = 36;
+const labelHeight = 20;
+const portSpacing = labelWidth + 12;
+const rowSpacing = labelHeight + 2;
 const gutterSpacing = 10;
 
 interface Cell { row: number; column: number; ports: number }
@@ -67,7 +69,10 @@ export function layoutGraph(nodes: KnowledgeNode[], edges: KnowledgeEdge[]) {
       const points = [start, { x: start.x, y: fromY }, { x: bendX, y: fromY }];
       if (gutterTrack !== undefined) points.push({ x: bendX, y: toY }, { x: end.x, y: toY });
       points.push(end);
-      return { edge, points, label: { x: (start.x + bendX) / 2, y: fromY } };
+      // The first half-port interval stays inside the source column and clear of other stems and gutters.
+      const labelX = start.x + Math.sign(bendX - start.x) * portSpacing / 2;
+      const label = { x: labelX - labelWidth / 2, y: fromY - labelHeight / 2, width: labelWidth, height: labelHeight };
+      return { edge, points, label };
     }),
   };
 }

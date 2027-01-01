@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sectionForPath } from '../src/app/navigation.ts';
 import { ApiError, clearCsrf } from '../src/shared/http/client.ts';
-import { editVersion, graphView } from '../src/modules/knowledge/editorPolicy.ts';
+import { checkGraphAccess, editVersion, graphView, writeAccessAction } from '../src/modules/knowledge/editorPolicy.ts';
 import { layoutGraph } from '../src/modules/knowledge/graphLayout.ts';
 import { filterGraph } from '../src/modules/knowledge/model.ts';
 import { knowledgePath } from '../src/modules/knowledge/public.ts';
@@ -108,9 +108,10 @@ test('a failed conflict refresh keeps the editor graph mounted and waits for a c
     return error.status === 409;
   });
   const signal = new AbortController().signal;
-  await assert.rejects(readGraph('7', signal), error => {
+  const authorized = await checkGraphAccess('7', Promise.resolve(original));
+  await assert.rejects(checkGraphAccess('7', readGraph('7', signal)), error => {
     assert.equal(error.status, 503);
-    const view = graphView('7', original, error, true);
+    const view = graphView(authorized, error, true);
     assert.equal(view.mode, 'content');
     assert.strictEqual(view.data, original);
     return true;
@@ -119,7 +120,8 @@ test('a failed conflict refresh keeps the editor graph mounted and waits for a c
   assert.equal(writes.length, 1);
 
   const latest = await readGraph('7', signal);
-  assert.equal(graphView('7', latest, null, true).mode, 'content');
+  const refreshed = await checkGraphAccess('7', Promise.resolve(latest));
+  assert.equal(graphView(refreshed, null, true).mode, 'content');
   const candidate = editVersion(3, latest.nodes[0].version, conflict);
   assert.deepEqual(candidate, { blocked: true, confirm: 4 });
   assert.deepEqual(editVersion(candidate.confirm, 4, null), { blocked: false, confirm: undefined });
@@ -131,16 +133,100 @@ test('a failed conflict refresh keeps the editor graph mounted and waits for a c
   ]);
 });
 
-test('graph editor is withheld until access is confirmed and hidden on denial or course mismatch', () => {
-  const cached = { courseId: '7', courseStatus: 'OPEN', chapters: [], nodes: [], edges: [] };
-  assert.deepEqual(graphView('7', cached, null, false), { mode: 'loading' });
-  for (const status of [401, 403, 404]) {
-    const error = new ApiError(status, 'DENIED', '不可访问');
-    assert.deepEqual(graphView('7', cached, error, true), { mode: 'failure', error });
+const emptyGraph = { courseId: '7', courseStatus: 'OPEN', chapters: [], nodes: [], edges: [] };
+
+test('a new graph visit hides cached content after a first-read 503 and restores it only after confirmation', async t => {
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (reads++ === 0) return Response.json({ code: 'DATABASE_UNAVAILABLE' }, { status: 503 });
+    return Response.json({ data: emptyGraph });
+  });
+
+  const signal = new AbortController().signal;
+  const cached = await checkGraphAccess('7', Promise.resolve(emptyGraph));
+  assert.deepEqual(graphView(cached, null, false), { mode: 'loading' });
+  await assert.rejects(checkGraphAccess('7', readGraph('7', signal)), error => {
+    assert.equal(error.status, 503);
+    assert.deepEqual(graphView(cached, error, false), { mode: 'failure', error });
+    return true;
+  });
+  const fresh = await checkGraphAccess('7', readGraph('7', signal));
+  assert.deepEqual(graphView(fresh, null, true), { mode: 'content', data: emptyGraph });
+});
+
+test('a graph read confirming denial replaces the graph and a later network error cannot expose it', async () => {
+  const allowed = await checkGraphAccess('7', Promise.resolve(emptyGraph));
+  assert.equal(graphView(allowed, null, true).mode, 'content');
+  for (const [status, code] of [[401, 'SESSION_EXPIRED'], [403, 'PASSWORD_CHANGE_REQUIRED'], [404, 'NOT_FOUND']]) {
+    const error = new ApiError(status, code, '不可访问');
+    const denied = await checkGraphAccess('7', Promise.reject(error));
+    assert.deepEqual(graphView(denied, null, true), { mode: 'failure', error });
+    const offline = new TypeError('Failed to fetch');
+    assert.deepEqual(graphView(denied, offline, true), { mode: 'failure', error: offline });
   }
-  const wrongCourse = graphView('8', cached, null, true);
-  assert.equal(wrongCourse.mode, 'failure');
+  const wrongCourse = await checkGraphAccess('8', Promise.resolve(emptyGraph));
+  assert.equal(graphView(wrongCourse, null, true).mode, 'failure');
   assert.equal(Object.hasOwn(wrongCourse, 'data'), false);
+});
+
+test('a CSRF rejection rechecks graph access and allows an explicit retry of the same draft', async t => {
+  clearCsrf();
+  t.after(clearCsrf);
+  const draft = { name: '未保存修改', chapterId: '3', description: '草稿', status: 'ACTIVE' };
+  const current = { id: '11', version: 3 };
+  const graph = { ...emptyGraph, nodes: [{ ...draft, ...current, name: '原名称' }] };
+  let tokens = 0;
+  const writes = [];
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: `token-${++tokens}`, headerName: 'X-CSRF-TOKEN' } });
+    if (path.endsWith('/knowledge-graph')) return Response.json({ data: graph });
+    writes.push([request.headers.get('X-CSRF-TOKEN'), JSON.parse(request.body)]);
+    if (writes.length === 1) {
+      return Response.json({ code: 'FORBIDDEN', message: '请求无权执行或安全令牌已过期，请刷新' }, { status: 403 });
+    }
+    return Response.json({ data: { ...draft, id: current.id, version: 4 } });
+  });
+
+  await assert.rejects(saveNode('7', draft, current), error => {
+    assert.equal(writeAccessAction(error), 'recheck');
+    assert.deepEqual(editVersion(3, 3, error), { blocked: false, confirm: undefined });
+    return true;
+  });
+  const signal = new AbortController().signal;
+  const verified = await checkGraphAccess('7', readGraph('7', signal));
+  assert.equal(graphView(verified, null, true).mode, 'content');
+  assert.equal(writes.length, 1);
+  await saveNode('7', draft, current);
+  const payload = { ...draft, courseId: '7', version: 3 };
+  assert.deepEqual(writes, [['token-1', payload], ['token-2', payload]]);
+  assert.equal(writeAccessAction(new ApiError(401, 'SESSION_EXPIRED', '会话过期')), 'deny');
+  assert.equal(writeAccessAction(new ApiError(403, 'PASSWORD_CHANGE_REQUIRED', '请先修改初始密码')), 'deny');
+});
+
+test('a missing relation triggers a course read that distinguishes stale data from revoked access', async t => {
+  clearCsrf();
+  t.after(clearCsrf);
+  let reads = 0;
+  const missing = () => Response.json({ code: 'NOT_FOUND', message: '记录不存在或无权访问' }, { status: 404 });
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } });
+    if (request.method === 'DELETE') return missing();
+    return reads++ === 0 ? Response.json({ data: emptyGraph }) : missing();
+  });
+
+  await assert.rejects(removeEdge('7', '25'), error => {
+    assert.equal(error.status, 404);
+    assert.equal(writeAccessAction(error), 'recheck');
+    return true;
+  });
+  const signal = new AbortController().signal;
+  const stillAllowed = await checkGraphAccess('7', readGraph('7', signal));
+  assert.deepEqual(graphView(stillAllowed, null, true), { mode: 'content', data: emptyGraph });
+  const revoked = await checkGraphAccess('7', readGraph('7', signal));
+  const view = graphView(revoked, null, true);
+  assert.equal(view.mode, 'failure');
+  assert.equal(view.error.status, 404);
+  assert.equal(Object.hasOwn(view, 'data'), false);
 });
 
 function graphNodes(ids) {
@@ -153,9 +239,11 @@ function edge(id, sourceId, targetId, kind = 'PREREQUISITE') {
 
 function verifyGeometry(diagram) {
   const segments = [];
-  for (const { points, label } of diagram.edges) {
-    assert.ok(label.x > 0 && label.x < diagram.width && label.y > 0 && label.y < diagram.height);
-    assert.equal(label.y, points[1].y);
+  for (const { edge, points, label } of diagram.edges) {
+    assert.ok(label.x > 0 && label.y > 0 && label.x + label.width < diagram.width && label.y + label.height < diagram.height);
+    assert.equal(label.y + label.height / 2, points[1].y);
+    assert.ok(label.x > Math.min(points[1].x, points[2].x));
+    assert.ok(label.x + label.width < Math.max(points[1].x, points[2].x));
     for (let i = 1; i < points.length; i++) {
       const [start, end] = [points[i - 1], points[i]];
       assert.ok(start.x === end.x || start.y === end.y);
@@ -173,7 +261,16 @@ function verifyGeometry(diagram) {
         assert.ok(!sameHorizontal || left >= other.right || right <= other.left, 'horizontal lanes must not overlap');
         assert.ok(!sameVertical || top >= other.bottom || bottom <= other.top, 'vertical lanes must not overlap');
       }
-      segments.push({ left, right, top, bottom });
+      segments.push({ edgeId: edge.id, left, right, top, bottom });
+    }
+  }
+  for (const { edge, label } of diagram.edges) {
+    for (const { edgeId, left, right, top, bottom } of segments) {
+      if (edge.id === edgeId) continue;
+      // Allow one pixel on either side for the two-pixel relation stroke.
+      const overlaps = label.x <= right + 1 && label.x + label.width >= left - 1
+        && label.y <= bottom + 1 && label.y + label.height >= top - 1;
+      assert.equal(overlaps, false, `${edge.id} label must clear the ${edgeId} line`);
     }
   }
 }
@@ -187,6 +284,16 @@ test('a long edge remains visible below the middle node without covering shorter
   assert.ok(long.points[1].y > middle.y + middle.height);
   assert.ok(long.points[1].x < middle.x && long.points[2].x > middle.x + middle.width);
   assert.equal(new Set(diagram.edges.map(route => route.label.y)).size, 3);
+});
+
+test('interleaved same-row relations leave each SVG label clear of the other line', () => {
+  const ac = edge('ac', 'A', 'C');
+  const bd = edge('bd', 'B', 'D', 'RELATED');
+  for (const edges of [[ac, bd], [bd, ac]]) {
+    const diagram = layoutGraph(graphNodes('ABCD'), edges);
+    assert.deepEqual(diagram.edges.map(route => route.edge), edges);
+    verifyGeometry(diagram);
+  }
 });
 
 test('parallel relation types and reverse edges receive independent ports and routed lanes', () => {
