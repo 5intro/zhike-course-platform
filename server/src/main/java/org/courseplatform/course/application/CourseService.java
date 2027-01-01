@@ -1,6 +1,9 @@
 package org.courseplatform.course.application;
 
-import org.courseplatform.course.api.*;
+import org.courseplatform.course.api.CourseActivityPort;
+import org.courseplatform.course.api.CourseDeletionGuard;
+import org.courseplatform.course.api.CoursePort;
+import org.courseplatform.course.api.CourseView;
 import org.courseplatform.course.infrastructure.CourseMapper;
 import org.courseplatform.identity.api.CurrentUser;
 import org.courseplatform.platform.audit.AuditLog;
@@ -11,21 +14,46 @@ import org.jsoup.safety.Safelist;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 public class CourseService implements CoursePort {
-    private final CourseMapper courses; private final CourseActivityPort activity; private final AuditLog audit;
-    public CourseService(CourseMapper courses, CourseActivityPort activity, AuditLog audit) { this.courses=courses; this.activity=activity; this.audit=audit; }
+    private final CourseMapper courses;
+    private final CourseActivityPort activity;
+    private final AuditLog audit;
+    private final List<CourseDeletionGuard> deletionGuards;
+
+    public CourseService(CourseMapper courses, CourseActivityPort activity, AuditLog audit,
+                         List<CourseDeletionGuard> deletionGuards) {
+        this.courses = courses;
+        this.activity = activity;
+        this.audit = audit;
+        this.deletionGuards = deletionGuards;
+    }
+    @Override
     public CourseView visible(long id) {
         var actor=CurrentUser.get(); var c=courses.byId(id); if(c==null) throw ApiException.missing();
         boolean teacher=actor.role().equals("TEACHER") && courses.isTeacher(id,actor.id());
         boolean student=actor.role().equals("STUDENT") && !c.status().equals("DRAFT") && courses.isStudent(id,actor.id());
         if(!teacher && !student) throw ApiException.missing(); return c;
     }
+    @Override
     public CourseView requireTeacher(long id, boolean lock) {
-        var actor=CurrentUser.get(); actor.require("TEACHER");
-        if(!courses.isTeacher(id,actor.id())) throw ApiException.missing();
-        if(lock && courses.lock(id)==null) throw ApiException.missing();
-        var c=courses.byId(id); if(c==null) throw ApiException.missing(); return c;
+        var actor = CurrentUser.get();
+        actor.require("TEACHER");
+        if (!courses.isTeacher(id, actor.id())) throw ApiException.missing();
+        // Recheck after locking in case the teaching assignment changed while this request waited.
+        if (lock && (courses.lock(id) == null || !courses.isTeacher(id, actor.id()))) throw ApiException.missing();
+        var course = courses.byId(id);
+        if (course == null) throw ApiException.missing();
+        return course;
+    }
+
+    @Override
+    public CourseView requireWritableTeacher(long id) {
+        var course = requireTeacher(id, true);
+        if (course.status().equals("ARCHIVED")) throw ApiException.conflict("归档课程只读");
+        return course;
     }
     public PageResult<CourseView> list(int page,int size,String query) {
         var actor=CurrentUser.get(); int offset=PageResult.offset(page,size);
@@ -38,7 +66,7 @@ public class CourseService implements CoursePort {
         audit.record(actor.id(),"COURSE_CREATED","COURSE",Long.toString(id),"创建草稿"); return courses.byId(id);
     }
     @Transactional public CourseView update(long id,String code,String term,String title,String intro,String syllabus,int version) {
-        var c=requireTeacher(id,true); if(c.status().equals("ARCHIVED")) throw ApiException.conflict("归档课程只读");
+        requireWritableTeacher(id);
         if(courses.update(id,code.strip(),term.strip(),title.strip(),intro.strip(),clean(syllabus),version)!=1) throw ApiException.conflict("课程已被其他页面修改，请刷新");
         audit.record(CurrentUser.get().id(),"COURSE_UPDATED","COURSE",Long.toString(id),"更新课程资料"); return courses.byId(id);
     }
@@ -55,7 +83,10 @@ public class CourseService implements CoursePort {
     }
     @Transactional public void delete(long id) {
         var c=requireTeacher(id,true);
-        if(!c.status().equals("DRAFT") || courses.references(id)>0) throw ApiException.conflict("只有没有关联记录的草稿可删除，请使用归档");
+        if (!c.status().equals("DRAFT") || courses.references(id) > 0
+                || deletionGuards.stream().anyMatch(guard -> guard.hasRecords(id))) {
+            throw ApiException.conflict("只有没有关联记录的草稿可删除，请使用归档");
+        }
         courses.removeTeachers(id); courses.delete(id); audit.record(CurrentUser.get().id(),"COURSE_DELETED","COURSE",Long.toString(id),"删除空草稿");
     }
     static String clean(String html) { return Jsoup.clean(html, Safelist.basic().removeTags("a")); }
