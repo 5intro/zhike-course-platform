@@ -1,0 +1,318 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sectionForPath } from '../src/app/navigation.ts';
+import { ApiError, clearCsrf } from '../src/shared/http/client.ts';
+import { checkGraphAccess, editVersion, graphView, writeAccessAction } from '../src/modules/knowledge/editorPolicy.ts';
+import { layoutGraph } from '../src/modules/knowledge/graphLayout.ts';
+import { filterGraph } from '../src/modules/knowledge/model.ts';
+import { knowledgePath } from '../src/modules/knowledge/public.ts';
+import { knowledgeKey, readGraph, saveNode, removeEdge } from '../src/modules/knowledge/requests.ts';
+
+test('course graph links and cache keys preserve course and user scope', () => {
+  const path = knowledgePath('9007199254740993');
+  assert.equal(path, '/courses/9007199254740993/knowledge-graph');
+  assert.deepEqual(sectionForPath(path)?.roles, ['TEACHER', 'STUDENT']);
+  assert.notDeepEqual(knowledgeKey('u', '7'), knowledgeKey('u', '8'));
+  assert.notDeepEqual(knowledgeKey('u', '7'), knowledgeKey('v', '7'));
+});
+
+test('graph search composes with chapter filtering and keeps edges in the visible subset', () => {
+  const graph = {
+    courseId: '7', courseStatus: 'OPEN', chapters: [],
+    nodes: [
+      { id: '11', chapterId: '3', name: 'Node A', description: '数据结构', status: 'ACTIVE', version: 0 },
+      { id: '12', chapterId: '3', name: 'Node B', description: '', status: 'INACTIVE', version: 1 },
+      { id: '13', chapterId: '4', name: '队列', description: 'Graph topic', status: 'ACTIVE', version: 0 },
+    ],
+    edges: [
+      { id: '1', sourceId: '11', targetId: '12', kind: 'PREREQUISITE' },
+      { id: '2', sourceId: '11', targetId: '13', kind: 'RELATED' },
+    ],
+  };
+  const chapter = filterGraph(graph, '3', ' NODE ');
+  assert.deepEqual(chapter.nodes.map(node => node.id), ['11', '12']);
+  assert.deepEqual(chapter.edges.map(edge => edge.id), ['1']);
+  assert.deepEqual(filterGraph(graph, undefined, 'graph').nodes.map(node => node.id), ['13']);
+  assert.deepEqual(filterGraph(graph, '3', 'graph'), { nodes: [], edges: [] });
+});
+
+test('scoped graph read forwards cancellation and same-origin credentials', async t => {
+  const signal = new AbortController().signal;
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    assert.equal(path, '/api/v1/courses/7/knowledge-graph');
+    assert.equal(request.signal, signal);
+    assert.equal(request.credentials, 'same-origin');
+    return Response.json({ data: { courseId: '7' } });
+  });
+  assert.equal((await readGraph('7', signal)).courseId, '7');
+});
+
+test('edit submits the original version and course with CSRF and never replays a conflict', async t => {
+  clearCsrf();
+  t.after(clearCsrf);
+  let writes = 0;
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } });
+    writes++;
+    assert.equal(path, '/api/v1/knowledge-nodes/11');
+    assert.equal(request.method, 'PATCH');
+    assert.equal(request.headers.get('X-CSRF-TOKEN'), 'test-token');
+    assert.deepEqual(JSON.parse(request.body), {
+      chapterId: '5', name: '知识点', description: '', status: 'ACTIVE', courseId: '7', version: 3,
+    });
+    return Response.json({ code: 'CONFLICT', message: '知识点版本已变化' }, { status: 409 });
+  });
+  await assert.rejects(saveNode('7', { chapterId: '5', name: '知识点', description: '', status: 'ACTIVE' }, {
+    id: '11', version: 3,
+  }), error => error instanceof ApiError && error.status === 409);
+  assert.equal(writes, 1);
+});
+
+test('deleting an immutable edge id includes the course scope', async t => {
+  clearCsrf();
+  t.after(clearCsrf);
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } });
+    assert.equal(path, '/api/v1/knowledge-edges/25?courseId=7');
+    assert.equal(request.method, 'DELETE');
+    return Response.json({ data: { deleted: true } });
+  });
+  assert.deepEqual(await removeEdge('7', '25'), { deleted: true });
+});
+
+test('a failed conflict refresh keeps the editor graph mounted and waits for a confirmed revision', async t => {
+  clearCsrf();
+  t.after(clearCsrf);
+  const draft = { name: '未保存修改', chapterId: '3', description: '草稿', status: 'ACTIVE' };
+  const original = {
+    courseId: '7', courseStatus: 'OPEN', chapters: [], edges: [],
+    nodes: [{ ...draft, id: '11', name: '原名称', version: 3 }],
+  };
+  const updated = { ...original, nodes: [{ ...original.nodes[0], name: '其他修改', version: 4 }] };
+  const writes = [];
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } });
+    if (path.endsWith('/knowledge-graph')) {
+      if (reads++ === 0) return Response.json({ message: '服务暂不可用' }, { status: 503 });
+      return Response.json({ data: updated });
+    }
+    writes.push(JSON.parse(request.body));
+    if (writes.length === 1) return Response.json({ code: 'CONFLICT', message: '知识点已被修改' }, { status: 409 });
+    return Response.json({ data: { ...draft, id: '11', version: 5 } });
+  });
+
+  let conflict;
+  await assert.rejects(saveNode('7', draft, { id: '11', version: 3 }), error => {
+    conflict = error;
+    return error.status === 409;
+  });
+  const signal = new AbortController().signal;
+  const authorized = await checkGraphAccess('7', Promise.resolve(original));
+  await assert.rejects(checkGraphAccess('7', readGraph('7', signal)), error => {
+    assert.equal(error.status, 503);
+    const view = graphView(authorized, error, true);
+    assert.equal(view.mode, 'content');
+    assert.strictEqual(view.data, original);
+    return true;
+  });
+  assert.deepEqual(editVersion(3, 3, conflict), { blocked: true, confirm: undefined });
+  assert.equal(writes.length, 1);
+
+  const latest = await readGraph('7', signal);
+  const refreshed = await checkGraphAccess('7', Promise.resolve(latest));
+  assert.equal(graphView(refreshed, null, true).mode, 'content');
+  const candidate = editVersion(3, latest.nodes[0].version, conflict);
+  assert.deepEqual(candidate, { blocked: true, confirm: 4 });
+  assert.deepEqual(editVersion(candidate.confirm, 4, null), { blocked: false, confirm: undefined });
+  assert.deepEqual(editVersion(candidate.confirm, 5, null), { blocked: true, confirm: 5 });
+  assert.deepEqual(editVersion(3, undefined, conflict), { blocked: true, confirm: undefined });
+  await saveNode('7', draft, { id: '11', version: candidate.confirm });
+  assert.deepEqual(writes, [
+    { ...draft, courseId: '7', version: 3 }, { ...draft, courseId: '7', version: 4 },
+  ]);
+});
+
+const emptyGraph = { courseId: '7', courseStatus: 'OPEN', chapters: [], nodes: [], edges: [] };
+
+test('a new graph visit hides cached content after a first-read 503 and restores it only after confirmation', async t => {
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (reads++ === 0) return Response.json({ code: 'DATABASE_UNAVAILABLE' }, { status: 503 });
+    return Response.json({ data: emptyGraph });
+  });
+
+  const signal = new AbortController().signal;
+  const cached = await checkGraphAccess('7', Promise.resolve(emptyGraph));
+  assert.deepEqual(graphView(cached, null, false), { mode: 'loading' });
+  await assert.rejects(checkGraphAccess('7', readGraph('7', signal)), error => {
+    assert.equal(error.status, 503);
+    assert.deepEqual(graphView(cached, error, false), { mode: 'failure', error });
+    return true;
+  });
+  const fresh = await checkGraphAccess('7', readGraph('7', signal));
+  assert.deepEqual(graphView(fresh, null, true), { mode: 'content', data: emptyGraph });
+});
+
+test('a graph read confirming denial replaces the graph and a later network error cannot expose it', async () => {
+  const allowed = await checkGraphAccess('7', Promise.resolve(emptyGraph));
+  assert.equal(graphView(allowed, null, true).mode, 'content');
+  for (const [status, code] of [[401, 'SESSION_EXPIRED'], [403, 'PASSWORD_CHANGE_REQUIRED'], [404, 'NOT_FOUND']]) {
+    const error = new ApiError(status, code, '不可访问');
+    const denied = await checkGraphAccess('7', Promise.reject(error));
+    assert.deepEqual(graphView(denied, null, true), { mode: 'failure', error });
+    const offline = new TypeError('Failed to fetch');
+    assert.deepEqual(graphView(denied, offline, true), { mode: 'failure', error: offline });
+  }
+  const wrongCourse = await checkGraphAccess('8', Promise.resolve(emptyGraph));
+  assert.equal(graphView(wrongCourse, null, true).mode, 'failure');
+  assert.equal(Object.hasOwn(wrongCourse, 'data'), false);
+});
+
+test('a CSRF rejection rechecks graph access and allows an explicit retry of the same draft', async t => {
+  clearCsrf();
+  t.after(clearCsrf);
+  const draft = { name: '未保存修改', chapterId: '3', description: '草稿', status: 'ACTIVE' };
+  const current = { id: '11', version: 3 };
+  const graph = { ...emptyGraph, nodes: [{ ...draft, ...current, name: '原名称' }] };
+  let tokens = 0;
+  const writes = [];
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: `token-${++tokens}`, headerName: 'X-CSRF-TOKEN' } });
+    if (path.endsWith('/knowledge-graph')) return Response.json({ data: graph });
+    writes.push([request.headers.get('X-CSRF-TOKEN'), JSON.parse(request.body)]);
+    if (writes.length === 1) {
+      return Response.json({ code: 'FORBIDDEN', message: '请求无权执行或安全令牌已过期，请刷新' }, { status: 403 });
+    }
+    return Response.json({ data: { ...draft, id: current.id, version: 4 } });
+  });
+
+  await assert.rejects(saveNode('7', draft, current), error => {
+    assert.equal(writeAccessAction(error), 'recheck');
+    assert.deepEqual(editVersion(3, 3, error), { blocked: false, confirm: undefined });
+    return true;
+  });
+  const signal = new AbortController().signal;
+  const verified = await checkGraphAccess('7', readGraph('7', signal));
+  assert.equal(graphView(verified, null, true).mode, 'content');
+  assert.equal(writes.length, 1);
+  await saveNode('7', draft, current);
+  const payload = { ...draft, courseId: '7', version: 3 };
+  assert.deepEqual(writes, [['token-1', payload], ['token-2', payload]]);
+  assert.equal(writeAccessAction(new ApiError(401, 'SESSION_EXPIRED', '会话过期')), 'deny');
+  assert.equal(writeAccessAction(new ApiError(403, 'PASSWORD_CHANGE_REQUIRED', '请先修改初始密码')), 'deny');
+});
+
+test('a missing relation triggers a course read that distinguishes stale data from revoked access', async t => {
+  clearCsrf();
+  t.after(clearCsrf);
+  let reads = 0;
+  const missing = () => Response.json({ code: 'NOT_FOUND', message: '记录不存在或无权访问' }, { status: 404 });
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } });
+    if (request.method === 'DELETE') return missing();
+    return reads++ === 0 ? Response.json({ data: emptyGraph }) : missing();
+  });
+
+  await assert.rejects(removeEdge('7', '25'), error => {
+    assert.equal(error.status, 404);
+    assert.equal(writeAccessAction(error), 'recheck');
+    return true;
+  });
+  const signal = new AbortController().signal;
+  const stillAllowed = await checkGraphAccess('7', readGraph('7', signal));
+  assert.deepEqual(graphView(stillAllowed, null, true), { mode: 'content', data: emptyGraph });
+  const revoked = await checkGraphAccess('7', readGraph('7', signal));
+  const view = graphView(revoked, null, true);
+  assert.equal(view.mode, 'failure');
+  assert.equal(view.error.status, 404);
+  assert.equal(Object.hasOwn(view, 'data'), false);
+});
+
+function graphNodes(ids) {
+  return [...ids].map(id => ({ id, chapterId: '1', name: id, description: '', status: 'ACTIVE', version: 0 }));
+}
+
+function edge(id, sourceId, targetId, kind = 'PREREQUISITE') {
+  return { id, sourceId, targetId, kind };
+}
+
+function verifyGeometry(diagram) {
+  const segments = [];
+  for (const { edge, points, label } of diagram.edges) {
+    assert.ok(label.x > 0 && label.y > 0 && label.x + label.width < diagram.width && label.y + label.height < diagram.height);
+    assert.equal(label.y + label.height / 2, points[1].y);
+    assert.ok(label.x > Math.min(points[1].x, points[2].x));
+    assert.ok(label.x + label.width < Math.max(points[1].x, points[2].x));
+    for (let i = 1; i < points.length; i++) {
+      const [start, end] = [points[i - 1], points[i]];
+      assert.ok(start.x === end.x || start.y === end.y);
+      const left = Math.min(start.x, end.x);
+      const right = Math.max(start.x, end.x);
+      const top = Math.min(start.y, end.y);
+      const bottom = Math.max(start.y, end.y);
+      for (const node of diagram.nodes) {
+        const intersects = left <= node.x + node.width && right >= node.x && top <= node.y + node.height && bottom >= node.y;
+        assert.equal(intersects, false, 'a line segment must stay outside all node boxes');
+      }
+      for (const other of segments) {
+        const sameHorizontal = top === bottom && other.top === top && other.bottom === top;
+        const sameVertical = left === right && other.left === left && other.right === left;
+        assert.ok(!sameHorizontal || left >= other.right || right <= other.left, 'horizontal lanes must not overlap');
+        assert.ok(!sameVertical || top >= other.bottom || bottom <= other.top, 'vertical lanes must not overlap');
+      }
+      segments.push({ edgeId: edge.id, left, right, top, bottom });
+    }
+  }
+  for (const { edge, label } of diagram.edges) {
+    for (const { edgeId, left, right, top, bottom } of segments) {
+      if (edge.id === edgeId) continue;
+      // Allow one pixel on either side for the two-pixel relation stroke.
+      const overlaps = label.x <= right + 1 && label.x + label.width >= left - 1
+        && label.y <= bottom + 1 && label.y + label.height >= top - 1;
+      assert.equal(overlaps, false, `${edge.id} label must clear the ${edgeId} line`);
+    }
+  }
+}
+
+test('a long edge remains visible below the middle node without covering shorter edges', () => {
+  const diagram = layoutGraph(graphNodes('ABC'), [edge('ab', 'A', 'B'), edge('bc', 'B', 'C'), edge('ac', 'A', 'C')]);
+  assert.equal(diagram.edges.length, 3);
+  verifyGeometry(diagram);
+  const long = diagram.edges.find(({ edge }) => edge.id === 'ac');
+  const middle = diagram.nodes[1];
+  assert.ok(long.points[1].y > middle.y + middle.height);
+  assert.ok(long.points[1].x < middle.x && long.points[2].x > middle.x + middle.width);
+  assert.equal(new Set(diagram.edges.map(route => route.label.y)).size, 3);
+});
+
+test('interleaved same-row relations leave each SVG label clear of the other line', () => {
+  const ac = edge('ac', 'A', 'C');
+  const bd = edge('bd', 'B', 'D', 'RELATED');
+  for (const edges of [[ac, bd], [bd, ac]]) {
+    const diagram = layoutGraph(graphNodes('ABCD'), edges);
+    assert.deepEqual(diagram.edges.map(route => route.edge), edges);
+    verifyGeometry(diagram);
+  }
+});
+
+test('parallel relation types and reverse edges receive independent ports and routed lanes', () => {
+  const diagram = layoutGraph(graphNodes('ABCDE'), [
+    edge('ab', 'A', 'B'), edge('ab-related', 'A', 'B', 'RELATED'), edge('ba', 'B', 'A'),
+    edge('ae', 'A', 'E'), edge('ae-related', 'A', 'E', 'RELATED'), edge('ea', 'E', 'A'),
+  ]);
+  assert.equal(diagram.edges.length, 6);
+  verifyGeometry(diagram);
+  const ports = diagram.edges.flatMap(({ edge, points }) => [
+    { id: edge.sourceId, ...points[0] }, { id: edge.targetId, ...points.at(-1) },
+  ]);
+  assert.equal(new Set(ports.map(({ x, y }) => `${x},${y}`)).size, ports.length);
+  for (const { id, x, y } of ports) {
+    const box = diagram.nodes.find(({ node }) => node.id === id);
+    assert.ok(x > box.x && x < box.x + box.width && y === box.y + box.height + 4);
+  }
+  for (const { edge, points } of diagram.edges) {
+    assert.equal(points.at(-2).x, points.at(-1).x, edge.id);
+    assert.ok(points.at(-2).y > points.at(-1).y, edge.id);
+  }
+});
