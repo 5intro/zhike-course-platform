@@ -5228,8 +5228,27 @@
             "maxLength": 4000
           },
           "content": {
-            "oneOf": [
-              {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "typeCode",
+          "difficulty",
+          "stem",
+          "version",
+          "explanation",
+          "content"
+        ],
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "typeCode": {
+                "const": "SINGLE_CHOICE"
+              },
+              "content": {
                 "type": "object",
                 "properties": {
                   "options": {
@@ -5256,8 +5275,20 @@
                   "answer"
                 ],
                 "additionalProperties": false
+              }
+            },
+            "required": [
+              "typeCode",
+              "content"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "typeCode": {
+                "const": "MULTI_CHOICE"
               },
-              {
+              "content": {
                 "type": "object",
                 "properties": {
                   "options": {
@@ -5284,8 +5315,20 @@
                   "answer"
                 ],
                 "additionalProperties": false
+              }
+            },
+            "required": [
+              "typeCode",
+              "content"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "typeCode": {
+                "const": "TRUE_FALSE"
               },
-              {
+              "content": {
                 "type": "object",
                 "properties": {
                   "answer": {
@@ -5296,8 +5339,20 @@
                   "answer"
                 ],
                 "additionalProperties": false
+              }
+            },
+            "required": [
+              "typeCode",
+              "content"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "typeCode": {
+                "const": "SHORT_ANSWER"
               },
-              {
+              "content": {
                 "type": "object",
                 "properties": {
                   "answer": {
@@ -5311,19 +5366,13 @@
                 ],
                 "additionalProperties": false
               }
+            },
+            "required": [
+              "typeCode",
+              "content"
             ]
           }
-        },
-        "required": [
-          "id",
-          "typeCode",
-          "difficulty",
-          "stem",
-          "version",
-          "explanation",
-          "content"
-        ],
-        "additionalProperties": false
+        ]
       },
       "CoursePage": {
         "type": "object",

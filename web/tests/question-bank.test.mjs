@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiError, clearCsrf } from '../src/shared/http/client.ts';
@@ -76,4 +77,41 @@ test('renaming sends only the display name and preview denial stays an error', a
   };
   await renameType('42', { typeCode: 'MULTI_CHOICE', displayName: '多项选择' });
   await assert.rejects(getPreview('42', '7', new AbortController().signal), { status: 404 });
+});
+
+test('preview contract selects one branch for each type, including both one-answer choices', async () => {
+  const contract = JSON.parse(readFileSync(new URL('../../contracts/openapi.json', import.meta.url), 'utf8'));
+  const response = contract.paths['/questions/{id}'].get.responses[200].content['application/json'].schema;
+  assert.equal(response.properties.data.$ref, '#/components/schemas/QuestionDetail');
+  const detail = contract.components.schemas.QuestionDetail;
+  assert.ok(detail.required.includes('typeCode') && detail.required.includes('content'));
+  assert.equal(detail.properties.content.oneOf, undefined);
+
+  const samples = [
+    ['SINGLE_CHOICE', { options, answer: ['A'] }],
+    ['MULTI_CHOICE', { options, answer: ['A'] }],
+    ['MULTI_CHOICE', { options, answer: ['A', 'B'] }],
+    ['TRUE_FALSE', { answer: false }],
+    ['SHORT_ANSWER', { answer: '参考答案' }],
+  ];
+  for (const [typeCode, content] of samples) {
+    const data = { ...base, id: '7', version: 1, explanation: '', typeCode, content };
+    globalThis.fetch = async () => json({ data, requestId: 'test' });
+    const preview = await getPreview('42', '7', new AbortController().signal);
+    assert.deepEqual(preview, data);
+    const branches = detail.oneOf.filter(branch => branch.properties.typeCode.const === preview.typeCode);
+    assert.equal(branches.length, 1, typeCode);
+    const shape = branches[0].properties.content;
+    assert.deepEqual(shape.required, Object.keys(content));
+    assert.equal(shape.additionalProperties, false);
+    const answer = shape.properties.answer;
+    if (Array.isArray(content.answer)) {
+      assert.equal(answer.type, 'array');
+      assert.equal(answer.minItems, 1);
+      assert.equal(answer.maxItems, typeCode === 'SINGLE_CHOICE' ? 1 : undefined);
+      assert.ok(content.answer.length <= (answer.maxItems ?? Infinity));
+    } else {
+      assert.equal(answer.type, typeof content.answer);
+    }
+  }
 });
