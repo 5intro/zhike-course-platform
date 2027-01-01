@@ -54,6 +54,7 @@ test('edit submits the original version and course with CSRF and never replays a
   t.after(clearCsrf);
   let writes = 0;
   t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/me')) return Response.json({ data: teacherSession });
     if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } });
     writes++;
     assert.equal(path, '/api/v1/knowledge-nodes/11');
@@ -66,7 +67,7 @@ test('edit submits the original version and course with CSRF and never replays a
   });
   await assert.rejects(saveNode('7', { chapterId: '5', name: '知识点', description: '', status: 'ACTIVE' }, {
     id: '11', version: 3,
-  }), error => error instanceof ApiError && error.status === 409);
+  }, teacherWrite()), error => error instanceof ApiError && error.status === 409);
   assert.equal(writes, 1);
 });
 
@@ -74,12 +75,13 @@ test('deleting an immutable edge id includes the course scope', async t => {
   clearCsrf();
   t.after(clearCsrf);
   t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/me')) return Response.json({ data: teacherSession });
     if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } });
     assert.equal(path, '/api/v1/knowledge-edges/25?courseId=7');
     assert.equal(request.method, 'DELETE');
     return Response.json({ data: { deleted: true } });
   });
-  assert.deepEqual(await removeEdge('7', '25'), { deleted: true });
+  assert.deepEqual(await removeEdge('7', '25', teacherWrite()), { deleted: true });
 });
 
 test('a failed conflict refresh keeps the editor graph mounted and waits for a confirmed revision', async t => {
@@ -94,6 +96,7 @@ test('a failed conflict refresh keeps the editor graph mounted and waits for a c
   const writes = [];
   let reads = 0;
   t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/me')) return Response.json({ data: teacherSession });
     if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } });
     if (path.endsWith('/knowledge-graph')) {
       if (reads++ === 0) return Response.json({ message: '服务暂不可用' }, { status: 503 });
@@ -105,7 +108,7 @@ test('a failed conflict refresh keeps the editor graph mounted and waits for a c
   });
 
   let conflict;
-  await assert.rejects(saveNode('7', draft, { id: '11', version: 3 }), error => {
+  await assert.rejects(saveNode('7', draft, { id: '11', version: 3 }, teacherWrite()), error => {
     conflict = error;
     return error.status === 409;
   });
@@ -129,7 +132,7 @@ test('a failed conflict refresh keeps the editor graph mounted and waits for a c
   assert.deepEqual(editVersion(candidate.confirm, 4, null), { blocked: false, confirm: undefined });
   assert.deepEqual(editVersion(candidate.confirm, 5, null), { blocked: true, confirm: 5 });
   assert.deepEqual(editVersion(3, undefined, conflict), { blocked: true, confirm: undefined });
-  await saveNode('7', draft, { id: '11', version: candidate.confirm });
+  await saveNode('7', draft, { id: '11', version: candidate.confirm }, teacherWrite());
   assert.deepEqual(writes, [
     { ...draft, courseId: '7', version: 3 }, { ...draft, courseId: '7', version: 4 },
   ]);
@@ -137,6 +140,11 @@ test('a failed conflict refresh keeps the editor graph mounted and waits for a c
 
 const initialCheck = { attempt: 0 };
 const teacherSession = { id: 'u', role: 'TEACHER', mustChangePassword: false };
+
+function teacherWrite(signal = new AbortController().signal, assertWritable = () => {}) {
+  return { user: teacherSession, signal, assertWritable };
+}
+
 const emptyGraph = { courseId: '7', courseStatus: 'OPEN', chapters: [], nodes: [], edges: [] };
 
 test('a new graph visit hides cached content after a first-read 503 and restores it only after confirmation', async t => {
@@ -195,7 +203,7 @@ test('a CSRF rejection rechecks graph access and allows an explicit retry of the
   });
 
   let check;
-  await assert.rejects(saveNode('7', draft, current), error => {
+  await assert.rejects(saveNode('7', draft, current, teacherWrite()), error => {
     check = nextGraphCheck(initialCheck, error);
     assert.equal(check.attempt, 1);
     assert.equal(check.denial, undefined);
@@ -211,7 +219,7 @@ test('a CSRF rejection rechecks graph access and allows an explicit retry of the
   assert.equal(graphView(check, verified, null, 'idle').mode, 'content');
   assert.strictEqual(retainDraft(scope, edit, verified), edit);
   assert.equal(writes.length, 1);
-  await saveNode('7', draft, current);
+  await saveNode('7', draft, current, teacherWrite());
   const payload = { ...draft, courseId: '7', version: 3 };
   assert.deepEqual(writes, [['token-1', payload], ['token-2', payload]]);
   for (const error of [new ApiError(401, 'SESSION_EXPIRED', '会话过期'),
@@ -234,7 +242,7 @@ test('a missing relation triggers a course read that distinguishes stale data fr
   });
 
   let check;
-  await assert.rejects(removeEdge('7', '25'), error => {
+  await assert.rejects(removeEdge('7', '25', teacherWrite()), error => {
     assert.equal(error.status, 404);
     check = nextGraphCheck(initialCheck, error);
     assert.equal(check.denial, undefined);
@@ -299,7 +307,7 @@ test('a write 404 hides graph and draft until fresh session and graph reads conf
   assert.equal(canWriteGraph(initialCheck, initialCheck, authorized), true);
   const olderRead = load(initialCheck);
   let check;
-  await assert.rejects(saveNode('7', fields, original), error => {
+  await assert.rejects(saveNode('7', fields, original, teacherWrite(signal)), error => {
     assert.equal(error.status, 404);
     check = nextGraphCheck(initialCheck, error);
     return true;
@@ -348,20 +356,25 @@ test('a stale teacher tab clears its draft after a CSRF rejection and a switch t
   let session = teacherSession;
   let graphReads = 0;
   let edits = 0;
+  let switchAfterIdentityRead = false;
   const signal = new AbortController().signal;
   t.mock.method(globalThis, 'fetch', async (path, request) => {
     assert.equal(request.credentials, 'same-origin');
     assert.equal(request.cache, 'no-store');
     if (path.endsWith('/me')) {
       assert.equal(request.signal, signal);
-      return Response.json({ data: session });
+      const result = Response.json({ data: session });
+      if (switchAfterIdentityRead) session = studentSession;
+      return result;
     }
-    if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: session.id, headerName: 'X-CSRF-TOKEN' } });
+    if (path.endsWith('/auth/csrf')) {
+      switchAfterIdentityRead = true;
+      return Response.json({ data: { token: session.id, headerName: 'X-CSRF-TOKEN' } });
+    }
     if (path.endsWith('/knowledge-graph')) {
       graphReads++;
       return Response.json({ data: graph });
     }
-    if (request.method === 'DELETE') return Response.json({ data: { deleted: true } });
     assert.equal(request.method, 'PATCH');
     assert.equal(request.headers.get('X-CSRF-TOKEN'), teacherSession.id);
     assert.equal(session, studentSession);
@@ -369,12 +382,10 @@ test('a stale teacher tab clears its draft after a CSRF rejection and a switch t
     return Response.json({ code: 'FORBIDDEN' }, { status: 403 });
   });
 
-  await removeEdge('7', '25');
   const authorized = await readVerifiedGraph('7', teacherSession, signal);
   assert.strictEqual(retainDraft(scope, draft, authorized), draft);
-  session = studentSession;
   let check;
-  await assert.rejects(saveNode('7', { ...node, ...draft.fields }, node, signal), error => {
+  await assert.rejects(saveNode('7', { ...node, ...draft.fields }, node, teacherWrite(signal)), error => {
     check = nextGraphCheck(initialCheck, error);
     return error.status === 403;
   });
@@ -392,6 +403,7 @@ test('a stale teacher tab clears its draft after a CSRF rejection and a switch t
 
   // The student can read this same course. The teacher tab still uses its original scope.
   assert.deepEqual(await readVerifiedGraph('7', studentSession, signal), { mode: 'content', data: graph });
+  switchAfterIdentityRead = false;
   session = teacherSession;
   const allowedAgain = await readVerifiedGraph('7', teacherSession, signal);
   assert.equal(retainDraft(scope, draft, allowedAgain), undefined);
@@ -443,25 +455,105 @@ test('a graph response cannot finish recheck while the final session read is pen
   }
 });
 
-test('a write still waiting for CSRF carries the cancelled access check signal to fetch', async t => {
+test('a first save from a stale tab cannot send its draft as another teacher of the same course', async t => {
   clearCsrf();
   t.after(clearCsrf);
-  const writes = new AbortController();
-  let finishCsrf;
-  let sent = 0;
-  const csrfResponse = new Promise(resolve => { finishCsrf = resolve; });
+  const otherTeacher = { ...teacherSession, id: 'v' };
+  const scope = workspaceKey(teacherSession.id, teacherSession.role, '7');
+  const node = { id: '11', chapterId: '3', name: '原名称', description: '', status: 'ACTIVE', version: 3 };
+  const graph = { ...emptyGraph, nodes: [node] };
+  const draft = { ...openDraft(scope, { type: 'node', current: node }), fields: { name: '原账号草稿' } };
+  const write = teacherWrite();
+  let session = teacherSession;
+  const calls = [];
   t.mock.method(globalThis, 'fetch', async (path, request) => {
-    if (path.endsWith('/auth/csrf')) return csrfResponse;
-    assert.equal(request.signal, writes.signal);
-    request.signal.throwIfAborted();
-    sent++;
-    return Response.json({ data: { deleted: true } });
+    calls.push([path.split('/').at(-1), request.method]);
+    if (path.endsWith('/me')) return Response.json({ data: session });
+    if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: session.id, headerName: 'X-CSRF-TOKEN' } });
+    return Response.json({ data: graph });
   });
-  const pending = removeEdge('7', '25', writes.signal);
+
+  const authorized = await readVerifiedGraph('7', teacherSession, write.signal);
+  assert.strictEqual(retainDraft(scope, draft, authorized), draft);
+  session = otherTeacher;
+  await assert.rejects(saveNode('7', { ...node, ...draft.fields }, node, write), error => {
+    assert.equal(error.code, 'SESSION_CHANGED');
+    const check = nextGraphCheck(initialCheck, error);
+    assert.strictEqual(check.denial, error);
+    const view = graphView(check, authorized, null, 'fetching');
+    assert.deepEqual(view, { mode: 'failure', error });
+    assert.equal(retainDraft(scope, draft, view), undefined);
+    assert.equal(canWriteGraph(check, check, { status: 'success', fetchStatus: 'idle', data: authorized }), false);
+    return true;
+  });
+  assert.deepEqual(calls, [['me', 'GET'], ['knowledge-graph', 'GET'], ['me', 'GET'], ['me', 'GET']]);
+});
+
+test('a session switch during CSRF acquisition prevents a queued write', async t => {
+  const otherTeacher = { ...teacherSession, id: 'v' };
+  let session = teacherSession;
+  const csrfStarted = Promise.withResolvers();
+  const csrf = Promise.withResolvers();
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    calls.push(request.method);
+    if (path.endsWith('/me')) return Response.json({ data: session });
+    if (path.endsWith('/auth/csrf')) {
+      csrfStarted.resolve();
+      return csrf.promise;
+    }
+    assert.fail('The write must wait for verified identity');
+  });
+  const pending = removeEdge('7', '25', teacherWrite());
+  await csrfStarted.promise;
+  assert.deepEqual(calls, ['GET', 'GET']);
+  session = otherTeacher;
+  csrf.resolve(Response.json({ data: { token: session.id, headerName: 'X-CSRF-TOKEN' } }));
+  await assert.rejects(pending, { code: 'SESSION_CHANGED' });
+  assert.deepEqual(calls, ['GET', 'GET', 'GET']);
+});
+
+test('cancellation while waiting for CSRF prevents an old workspace from sending a write', async t => {
+  const writes = new AbortController();
+  const csrfStarted = Promise.withResolvers();
+  const csrf = Promise.withResolvers();
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    assert.equal(request.signal, writes.signal);
+    if (path.endsWith('/me')) return Response.json({ data: teacherSession });
+    if (path.endsWith('/auth/csrf')) {
+      csrfStarted.resolve();
+      return csrf.promise;
+    }
+    assert.fail('A cancelled workspace must not send the write');
+  });
+  const pending = removeEdge('7', '25', teacherWrite(writes.signal));
+  await csrfStarted.promise;
   writes.abort();
-  finishCsrf(Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } }));
+  csrf.resolve(Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } }));
   await assert.rejects(pending, { name: 'AbortError' });
-  assert.equal(sent, 0);
+});
+
+test('a prepared write checks current graph permission again before sending the payload', async t => {
+  let check = initialCheck;
+  const graph = { status: 'success', fetchStatus: 'idle', data: { mode: 'content', data: emptyGraph } };
+  const csrfStarted = Promise.withResolvers();
+  const csrf = Promise.withResolvers();
+  const write = teacherWrite(undefined, () => {
+    if (!canWriteGraph(initialCheck, check, graph)) throw new Error('课程当前不可编辑');
+  });
+  t.mock.method(globalThis, 'fetch', async path => {
+    if (path.endsWith('/me')) return Response.json({ data: teacherSession });
+    if (path.endsWith('/auth/csrf')) {
+      csrfStarted.resolve();
+      return csrf.promise;
+    }
+    assert.fail('A stale access check must not send the write');
+  });
+  const pending = removeEdge('7', '25', write);
+  await csrfStarted.promise;
+  check = nextGraphCheck(check, new ApiError(404, 'NOT_FOUND', '课程或对象不可用'));
+  csrf.resolve(Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } }));
+  await assert.rejects(pending, { message: '课程当前不可编辑' });
 });
 
 test('confirmed revocation clears the draft and successful reads in another scope cannot recover it', async () => {

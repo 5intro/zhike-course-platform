@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { canWriteGraph, graphView, nextGraphCheck, type GraphAccess, type GraphCheck } from './editorPolicy';
-import { knowledgeKey, readVerifiedGraph, type SessionIdentity } from './requests';
+import { knowledgeKey, readVerifiedGraph, type KnowledgeWrite, type SessionIdentity } from './requests';
 
 export function useKnowledgeAccess(user: SessionIdentity, courseId: string, onRead: (access: GraphAccess) => void) {
   const isTeacher = user.role === 'TEACHER';
@@ -54,13 +54,17 @@ export function useKnowledgeAccess(user: SessionIdentity, courseId: string, onRe
     void cache.cancelQueries({ queryKey: keyFor(previous), exact: true });
   }
 
-  function beginWrite() {
+  function assertWritable() {
     const state = cache.getQueryState<GraphAccess>(keyFor(check));
     if (!mounted.current || !isTeacher || !canWriteGraph(check, current.current, state)) {
       throw new Error('课程当前不可编辑，请重新确认访问权限');
     }
+  }
+
+  function beginWrite(): KnowledgeWrite {
+    assertWritable();
     writes.current ??= new AbortController();
-    return writes.current.signal;
+    return { user, signal: writes.current.signal, assertWritable };
   }
 
   async function refresh() {

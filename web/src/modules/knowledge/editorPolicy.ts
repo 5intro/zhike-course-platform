@@ -80,7 +80,8 @@ export function graphView(check: GraphCheck, access: GraphAccess | undefined, er
 
 export function nextGraphCheck(current: GraphCheck, error: Error): GraphCheck {
   if (current.denial || !(error instanceof ApiError)) return current;
-  if (error.status === 401 || (error.status === 403 && error.code === 'PASSWORD_CHANGE_REQUIRED')) {
+  if (error.status === 401 || (error.status === 403 &&
+    ['PASSWORD_CHANGE_REQUIRED', 'SESSION_CHANGED'].includes(error.code))) {
     return { attempt: current.attempt + 1, denial: error };
   }
   // Write 403 can be CSRF. Write 404 can be a missing object in an accessible course.
