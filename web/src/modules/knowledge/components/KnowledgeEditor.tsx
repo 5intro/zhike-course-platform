@@ -1,76 +1,79 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { App, Button, Form, Input, InputNumber, Modal, Select } from 'antd';
 import { useMutation } from '@tanstack/react-query';
 import { ApiError } from '../../../shared/http/client';
 import { Failure } from '../../../shared/ui/Feedback';
-import { editVersion } from '../editorPolicy';
-import { edgeLabel, type Chapter, type KnowledgeGraph, type KnowledgeNode } from '../model';
+import { editVersion, type DraftChanges, type EditorDraft } from '../editorPolicy';
+import { edgeLabel, type KnowledgeGraph } from '../model';
 import { createEdge, saveChapter, saveNode, type ChapterFields, type EdgeFields, type NodeFields } from '../requests';
 
-export type Editor =
-  | { type: 'chapter'; current?: Chapter }
-  | { type: 'node'; current?: KnowledgeNode; chapterId?: string }
-  | { type: 'edge' };
-
 interface DialogProps {
+  draft: EditorDraft;
   refreshError: Error | null;
   refreshing: boolean;
-  writeFailed: (error: Error) => void | Promise<void>;
+  writeFailed: (error: Error) => void;
+  beginWrite: () => AbortSignal;
   close: () => void;
-  saved: () => Promise<void>;
+  update: (patch: DraftChanges) => void;
+  saved: () => Promise<boolean>;
   reload: () => void;
 }
 
 interface Revision {
-  original: number;
   latest?: number;
   summary: ReactNode;
 }
 
-function WriteDialog<T extends object>({
-  title, initial, save, revision, refreshError, refreshing, writeFailed, close, saved, reload, children,
+function WriteDialog<T extends NonNullable<EditorDraft['fields']>>({
+  title, initial, save, revision, draft, refreshError, refreshing, writeFailed, beginWrite, close, update, saved, reload, children,
 }: DialogProps & {
-  title: string; initial: Partial<T>; save: (value: T, version?: number) => Promise<unknown>;
+  title: string; initial: Partial<T>; save: (value: T, signal: AbortSignal, version?: number) => Promise<unknown>;
   revision?: Revision; children: ReactNode;
 }) {
   const [form] = Form.useForm();
-  const [confirmed, setConfirmed] = useState(revision?.original);
+  const { confirmed, error } = draft;
   const { message } = App.useApp();
   const mutation = useMutation({
-    mutationFn: (value: T) => save(value, confirmed),
+    mutationFn: (value: T) => save(value, beginWrite(), confirmed),
     retry: false,
     onSuccess: async () => {
-      await saved();
-      close();
-      message.success('已保存');
-    },
-    onError: error => {
-      if (error instanceof ApiError && error.fieldErrors) {
-        form.setFields(Object.entries(error.fieldErrors).map(([name, detail]) => ({ name, errors: [detail] })));
+      if (await saved()) {
+        close();
+        message.success('已保存');
       }
-      return writeFailed(error);
+    },
+    onError: failure => {
+      writeFailed(failure);
+      update({ error: failure });
+      if (failure instanceof ApiError && failure.fieldErrors) {
+        form.setFields(Object.entries(failure.fieldErrors).map(([name, detail]) => ({ name, errors: [detail] })));
+      }
     },
   });
-  const conflict = mutation.error instanceof ApiError && mutation.error.status === 409;
-  const version = editVersion(confirmed, revision?.latest, mutation.error);
+  const version = editVersion(confirmed, revision?.latest, error);
   const saveDisabled = refreshing || !!refreshError || version.blocked;
   return <Modal open title={title} okText="保存" cancelText="取消" confirmLoading={mutation.isPending}
     okButtonProps={{ disabled: saveDisabled }} cancelButtonProps={{ disabled: mutation.isPending }}
     onOk={() => form.submit()} onCancel={() => { if (!mutation.isPending) close(); }}>
-    <Form<T> form={form} layout="vertical" initialValues={initial} disabled={mutation.isPending}
-      onFinish={value => { if (!saveDisabled && !mutation.isPending) mutation.mutate(value); }}>
+    <Form<T> form={form} layout="vertical" initialValues={{ ...initial, ...draft.fields }} disabled={mutation.isPending}
+      onValuesChange={(_, fields) => update({ fields })}
+      onFinish={value => {
+        if (!saveDisabled && !mutation.isPending) {
+          update({ fields: value, error: undefined });
+          mutation.mutate(value);
+        }
+      }}>
       {children}
     </Form>
-    {mutation.isError && <Failure error={mutation.error}/>}
+    {error && <Failure error={error}/>}
     {refreshError && <Failure error={refreshError} retry={reload}/>}
-    {(version.blocked || conflict) && <div>
+    {version.blocked && <div>
       <p>本次输入已保留。刷新后请核对服务器上的最新内容。</p>
       <Button onClick={reload} loading={refreshing}>刷新列表</Button>
       {version.confirm !== undefined && !refreshError && <>
         {revision?.summary}
         <Button disabled={refreshing || mutation.isPending} onClick={() => {
-          setConfirmed(version.confirm);
-          mutation.reset();
+          update({ confirmed: version.confirm, error: undefined });
         }}>保留输入并采用版本 {version.confirm}</Button>
       </>}
       {revision && revision.latest === undefined && !refreshing && !refreshError && <p>当前记录已不可用。</p>}
@@ -78,16 +81,17 @@ function WriteDialog<T extends object>({
   </Modal>;
 }
 
-export function KnowledgeEditor({ editor, graph, ...dialog }: DialogProps & { editor: Editor; graph: KnowledgeGraph }) {
+export function KnowledgeEditor({ graph, ...dialog }: DialogProps & { graph: KnowledgeGraph }) {
+  const { editor } = dialog.draft;
   const { courseId } = graph;
   if (editor.type === 'chapter') {
     const { current } = editor;
     const latest = current && graph.chapters.find(chapter => chapter.id === current.id);
     return <WriteDialog<ChapterFields> {...dialog} title={current ? '编辑章节' : '新增章节'}
       initial={current ? { name: current.name, sortOrder: current.sortOrder } : { sortOrder: 0 }}
-      revision={current && { original: current.version, latest: latest?.version,
+      revision={current && { latest: latest?.version,
         summary: latest && <dl><dt>章节名称</dt><dd>{latest.name}</dd><dt>显示顺序</dt><dd>{latest.sortOrder}</dd></dl> }}
-      save={(value, version) => saveChapter(courseId, value, current && { id: current.id, version: version ?? current.version })}>
+      save={(value, signal, version) => saveChapter(courseId, value, current && { id: current.id, version: version ?? current.version }, signal)}>
       <NameField label="章节名称"/>
       <Form.Item name="sortOrder" label="显示顺序" rules={[{ required: true }, { type: 'integer', min: 0, max: 2147483647 }]}>
         <InputNumber min={0} max={2147483647} precision={0}/>
@@ -103,13 +107,13 @@ export function KnowledgeEditor({ editor, graph, ...dialog }: DialogProps & { ed
       : { chapterId: editor.chapterId ?? graph.chapters[0]?.id, status: 'ACTIVE', description: '' };
     return <WriteDialog<NodeFields> {...dialog} title={current ? '编辑知识点' : '新增知识点'}
       initial={initial}
-      revision={current && { original: current.version, latest: latest?.version, summary: latest && <dl>
+      revision={current && { latest: latest?.version, summary: latest && <dl>
         <dt>所属章节</dt><dd>{chapterOptions.find(chapter => chapter.value === latest.chapterId)?.label}</dd>
         <dt>知识点名称</dt><dd>{latest.name}</dd>
         <dt>描述</dt><dd className="knowledge-description">{latest.description || '无'}</dd>
         <dt>状态</dt><dd>{latest.status === 'ACTIVE' ? '启用' : '停用'}</dd>
       </dl> }}
-      save={(value, version) => saveNode(courseId, value, current && { id: current.id, version: version ?? current.version })}>
+      save={(value, signal, version) => saveNode(courseId, value, current && { id: current.id, version: version ?? current.version }, signal)}>
       <Form.Item name="chapterId" label="所属章节" rules={[{ required: true }]}><Select options={chapterOptions}/></Form.Item>
       <NameField label="知识点名称"/>
       <Form.Item name="description" label="描述"><Input.TextArea maxLength={2000} rows={4} showCount/></Form.Item>
@@ -122,7 +126,7 @@ export function KnowledgeEditor({ editor, graph, ...dialog }: DialogProps & { ed
   const nodeOptions = graph.nodes.filter(node => node.status === 'ACTIVE')
     .map(node => ({ value: node.id, label: `${chapters.get(node.chapterId)} · ${node.name}` }));
   return <WriteDialog<EdgeFields> {...dialog} title="新增关系" initial={{ kind: 'PREREQUISITE' }}
-    save={value => createEdge(courseId, value)}>
+    save={(value, signal) => createEdge(courseId, value, signal)}>
     <Form.Item name="kind" label="关系类型" rules={[{ required: true }]}>
       <Select options={Object.entries(edgeLabel).map(([value, label]) => ({ value, label }))}/>
     </Form.Item>

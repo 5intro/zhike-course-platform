@@ -1,9 +1,58 @@
 import { ApiError } from '../../shared/http/client.ts';
-import type { KnowledgeGraph } from './model';
+import type { Chapter, KnowledgeGraph, KnowledgeNode } from './model';
+import type { ChapterFields, EdgeFields, NodeFields } from './requests';
+
+export type Editor =
+  | { type: 'chapter'; current?: Chapter }
+  | { type: 'node'; current?: KnowledgeNode; chapterId?: string }
+  | { type: 'edge' };
+
+type EditorFields = Partial<ChapterFields & NodeFields & EdgeFields>;
+
+export interface DraftChanges {
+  fields?: EditorFields;
+  confirmed?: number;
+  error?: Error;
+}
+
+export interface EditorDraft extends DraftChanges {
+  scope: string;
+  editor: Editor;
+}
+
+export function workspaceKey(userId: string, role: string, courseId: string) {
+  return JSON.stringify([userId, role, courseId]);
+}
+
+export function openDraft(scope: string, editor: Editor): EditorDraft {
+  return { scope, editor, confirmed: editor.type === 'edge' ? undefined : editor.current?.version };
+}
 
 export type GraphAccess =
   | { mode: 'content'; data: KnowledgeGraph }
   | { mode: 'failure'; error: Error };
+
+export interface GraphCheck {
+  attempt: number;
+  denial?: Error;
+}
+
+type FetchStatus = 'fetching' | 'paused' | 'idle';
+
+interface GraphQuery {
+  status: 'pending' | 'error' | 'success';
+  fetchStatus: FetchStatus;
+  data?: GraphAccess;
+}
+
+export function canWriteGraph(check: GraphCheck, current: GraphCheck, graph?: GraphQuery) {
+  return check === current && !check.denial && graph?.status === 'success' && graph.fetchStatus === 'idle' &&
+    graph.data?.mode === 'content' && graph.data.data.courseStatus !== 'ARCHIVED';
+}
+
+function accessDenied(error: unknown) {
+  return error instanceof ApiError && [401, 403, 404].includes(error.status);
+}
 
 export async function checkGraphAccess(courseId: string, request: Promise<KnowledgeGraph>): Promise<GraphAccess> {
   try {
@@ -13,24 +62,41 @@ export async function checkGraphAccess(courseId: string, request: Promise<Knowle
     }
     return { mode: 'content', data };
   } catch (error) {
-    // The graph endpoint authorizes the whole course. Store a denial in place of the old graph.
-    if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return { mode: 'failure', error };
+    // A denial from the graph GET applies to the entire course.
+    if (error instanceof Error && accessDenied(error)) return { mode: 'failure', error };
     throw error;
   }
 }
 
-export function graphView(access: GraphAccess | undefined, error: Error | null, updatedSinceEntry: boolean) {
-  if (updatedSinceEntry && access?.mode === 'content') return access;
+export function graphView(check: GraphCheck, access: GraphAccess | undefined, error: Error | null, fetchStatus: FetchStatus) {
+  if (check.denial) return { mode: 'failure', error: check.denial } as const;
+  if (access?.mode === 'content') return access;
+  if (access?.mode === 'failure' && accessDenied(access.error)) return access;
+  if (check.attempt > 0) return { mode: 'recheck', fetchStatus } as const;
   if (error) return { mode: 'failure', error } as const;
-  if (updatedSinceEntry && access) return access;
+  if (access) return access;
   return { mode: 'loading' } as const;
 }
 
-export function writeAccessAction(error: unknown) {
-  if (!(error instanceof ApiError)) return;
-  if (error.status === 401 || (error.status === 403 && error.code === 'PASSWORD_CHANGE_REQUIRED')) return 'deny';
-  // A write's 403 can be CSRF, and its 404 can be an absent object in an accessible course.
-  if (error.status === 403 || error.status === 404) return 'recheck';
+export function nextGraphCheck(current: GraphCheck, error: Error): GraphCheck {
+  if (current.denial || !(error instanceof ApiError)) return current;
+  if (error.status === 401 || (error.status === 403 && error.code === 'PASSWORD_CHANGE_REQUIRED')) {
+    return { attempt: current.attempt + 1, denial: error };
+  }
+  // Write 403 can be CSRF. Write 404 can be a missing object in an accessible course.
+  if (error.status === 403 || error.status === 404) return { attempt: current.attempt + 1 };
+  return current;
+}
+
+export function retainDraft(scope: string, draft: EditorDraft | undefined, access: GraphAccess): EditorDraft | undefined {
+  if (draft?.scope !== scope) return;
+  if (access.mode === 'failure') return accessDenied(access.error) ? undefined : draft;
+  if (access.data.courseStatus === 'ARCHIVED') return;
+  const { editor } = draft;
+  if (editor.type === 'edge' || !editor.current) return draft;
+  const id = editor.current.id;
+  const records = editor.type === 'chapter' ? access.data.chapters : access.data.nodes;
+  return records.some(record => record.id === id) ? draft : undefined;
 }
 
 export function editVersion(confirmed: number | undefined, latest: number | undefined, error: unknown) {

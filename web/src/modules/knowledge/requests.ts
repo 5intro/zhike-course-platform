@@ -7,33 +7,34 @@ export type EdgeFields = Pick<KnowledgeEdge, 'sourceId' | 'targetId' | 'kind'>;
 
 export type Versioned = { id: string; version: number };
 
-export const knowledgeKey = (userId: string | undefined, courseId: string) =>
-  ['course-knowledge', userId, courseId] as const;
+export const knowledgeKey = (userId: string, courseId: string, visit: string, attempt: number) =>
+  ['course-knowledge', userId, courseId, visit, attempt] as const;
 
 export function readGraph(courseId: string, signal: AbortSignal) {
   return api<KnowledgeGraph>(`/courses/${encodeURIComponent(courseId)}/knowledge-graph`, { signal });
 }
 
-function saveVersioned<T>(path: string, courseId: string, fields: object, current?: Versioned) {
+function saveVersioned<T>(path: string, courseId: string, fields: object, current?: Versioned, signal?: AbortSignal) {
   return api<T>(current ? `${path}/${encodeURIComponent(current.id)}` : path, {
+    signal,
     method: current ? 'PATCH' : 'POST',
     body: { ...fields, courseId, ...(current && { version: current.version }) },
   });
 }
 
-export function saveChapter(courseId: string, fields: ChapterFields, current?: Versioned) {
-  return saveVersioned<Chapter>('/knowledge-chapters', courseId, fields, current);
+export function saveChapter(courseId: string, fields: ChapterFields, current?: Versioned, signal?: AbortSignal) {
+  return saveVersioned<Chapter>('/knowledge-chapters', courseId, fields, current, signal);
 }
 
-export function saveNode(courseId: string, fields: NodeFields, current?: Versioned) {
-  return saveVersioned<KnowledgeNode>('/knowledge-nodes', courseId, fields, current);
+export function saveNode(courseId: string, fields: NodeFields, current?: Versioned, signal?: AbortSignal) {
+  return saveVersioned<KnowledgeNode>('/knowledge-nodes', courseId, fields, current, signal);
 }
 
-export function createEdge(courseId: string, fields: EdgeFields) {
-  return api<KnowledgeEdge>('/knowledge-edges', { method: 'POST', body: { ...fields, courseId } });
+export function createEdge(courseId: string, fields: EdgeFields, signal?: AbortSignal) {
+  return api<KnowledgeEdge>('/knowledge-edges', { method: 'POST', body: { ...fields, courseId }, signal });
 }
 
-export function removeEdge(courseId: string, id: string) {
+export function removeEdge(courseId: string, id: string, signal?: AbortSignal) {
   const query = new URLSearchParams({ courseId });
-  return api<{ deleted: boolean }>(`/knowledge-edges/${encodeURIComponent(id)}?${query}`, { method: 'DELETE' });
+  return api<{ deleted: boolean }>(`/knowledge-edges/${encodeURIComponent(id)}?${query}`, { method: 'DELETE', signal });
 }

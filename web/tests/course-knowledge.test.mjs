@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sectionForPath } from '../src/app/navigation.ts';
 import { ApiError, clearCsrf } from '../src/shared/http/client.ts';
-import { checkGraphAccess, editVersion, graphView, writeAccessAction } from '../src/modules/knowledge/editorPolicy.ts';
+import {
+  canWriteGraph, checkGraphAccess, editVersion, graphView, nextGraphCheck, openDraft, retainDraft, workspaceKey,
+} from '../src/modules/knowledge/editorPolicy.ts';
 import { layoutGraph } from '../src/modules/knowledge/graphLayout.ts';
 import { filterGraph } from '../src/modules/knowledge/model.ts';
 import { knowledgePath } from '../src/modules/knowledge/public.ts';
@@ -12,8 +14,8 @@ test('course graph links and cache keys preserve course and user scope', () => {
   const path = knowledgePath('9007199254740993');
   assert.equal(path, '/courses/9007199254740993/knowledge-graph');
   assert.deepEqual(sectionForPath(path)?.roles, ['TEACHER', 'STUDENT']);
-  assert.notDeepEqual(knowledgeKey('u', '7'), knowledgeKey('u', '8'));
-  assert.notDeepEqual(knowledgeKey('u', '7'), knowledgeKey('v', '7'));
+  assert.notDeepEqual(knowledgeKey('u', '7', 'visit', 0), knowledgeKey('u', '8', 'visit', 0));
+  assert.notDeepEqual(knowledgeKey('u', '7', 'visit', 0), knowledgeKey('v', '7', 'visit', 0));
 });
 
 test('graph search composes with chapter filtering and keeps edges in the visible subset', () => {
@@ -111,7 +113,7 @@ test('a failed conflict refresh keeps the editor graph mounted and waits for a c
   const authorized = await checkGraphAccess('7', Promise.resolve(original));
   await assert.rejects(checkGraphAccess('7', readGraph('7', signal)), error => {
     assert.equal(error.status, 503);
-    const view = graphView(authorized, error, true);
+    const view = graphView(initialCheck, authorized, error, 'idle');
     assert.equal(view.mode, 'content');
     assert.strictEqual(view.data, original);
     return true;
@@ -121,7 +123,7 @@ test('a failed conflict refresh keeps the editor graph mounted and waits for a c
 
   const latest = await readGraph('7', signal);
   const refreshed = await checkGraphAccess('7', Promise.resolve(latest));
-  assert.equal(graphView(refreshed, null, true).mode, 'content');
+  assert.equal(graphView(initialCheck, refreshed, null, 'idle').mode, 'content');
   const candidate = editVersion(3, latest.nodes[0].version, conflict);
   assert.deepEqual(candidate, { blocked: true, confirm: 4 });
   assert.deepEqual(editVersion(candidate.confirm, 4, null), { blocked: false, confirm: undefined });
@@ -133,6 +135,7 @@ test('a failed conflict refresh keeps the editor graph mounted and waits for a c
   ]);
 });
 
+const initialCheck = { attempt: 0 };
 const emptyGraph = { courseId: '7', courseStatus: 'OPEN', chapters: [], nodes: [], edges: [] };
 
 test('a new graph visit hides cached content after a first-read 503 and restores it only after confirmation', async t => {
@@ -143,29 +146,31 @@ test('a new graph visit hides cached content after a first-read 503 and restores
   });
 
   const signal = new AbortController().signal;
-  const cached = await checkGraphAccess('7', Promise.resolve(emptyGraph));
-  assert.deepEqual(graphView(cached, null, false), { mode: 'loading' });
+  const cache = new Map([[readKey(initialCheck, 'old-visit'), await checkGraphAccess('7', Promise.resolve(emptyGraph))]]);
+  const current = cache.get(readKey(initialCheck, 'new-visit'));
+  assert.equal(current, undefined);
+  assert.deepEqual(graphView(initialCheck, current, null, 'fetching'), { mode: 'loading' });
   await assert.rejects(checkGraphAccess('7', readGraph('7', signal)), error => {
     assert.equal(error.status, 503);
-    assert.deepEqual(graphView(cached, error, false), { mode: 'failure', error });
+    assert.deepEqual(graphView(initialCheck, current, error, 'idle'), { mode: 'failure', error });
     return true;
   });
   const fresh = await checkGraphAccess('7', readGraph('7', signal));
-  assert.deepEqual(graphView(fresh, null, true), { mode: 'content', data: emptyGraph });
+  assert.deepEqual(graphView(initialCheck, fresh, null, 'idle'), { mode: 'content', data: emptyGraph });
 });
 
 test('a graph read confirming denial replaces the graph and a later network error cannot expose it', async () => {
   const allowed = await checkGraphAccess('7', Promise.resolve(emptyGraph));
-  assert.equal(graphView(allowed, null, true).mode, 'content');
+  assert.equal(graphView(initialCheck, allowed, null, 'idle').mode, 'content');
   for (const [status, code] of [[401, 'SESSION_EXPIRED'], [403, 'PASSWORD_CHANGE_REQUIRED'], [404, 'NOT_FOUND']]) {
     const error = new ApiError(status, code, '不可访问');
     const denied = await checkGraphAccess('7', Promise.reject(error));
-    assert.deepEqual(graphView(denied, null, true), { mode: 'failure', error });
+    assert.deepEqual(graphView(initialCheck, denied, null, 'idle'), { mode: 'failure', error });
     const offline = new TypeError('Failed to fetch');
-    assert.deepEqual(graphView(denied, offline, true), { mode: 'failure', error: offline });
+    assert.deepEqual(graphView(initialCheck, denied, offline, 'idle'), { mode: 'failure', error });
   }
   const wrongCourse = await checkGraphAccess('8', Promise.resolve(emptyGraph));
-  assert.equal(graphView(wrongCourse, null, true).mode, 'failure');
+  assert.equal(graphView(initialCheck, wrongCourse, null, 'idle').mode, 'failure');
   assert.equal(Object.hasOwn(wrongCourse, 'data'), false);
 });
 
@@ -187,20 +192,31 @@ test('a CSRF rejection rechecks graph access and allows an explicit retry of the
     return Response.json({ data: { ...draft, id: current.id, version: 4 } });
   });
 
+  let check;
   await assert.rejects(saveNode('7', draft, current), error => {
-    assert.equal(writeAccessAction(error), 'recheck');
+    check = nextGraphCheck(initialCheck, error);
+    assert.equal(check.attempt, 1);
+    assert.equal(check.denial, undefined);
     assert.deepEqual(editVersion(3, 3, error), { blocked: false, confirm: undefined });
     return true;
   });
   const signal = new AbortController().signal;
-  const verified = await checkGraphAccess('7', readGraph('7', signal));
-  assert.equal(graphView(verified, null, true).mode, 'content');
+  const scope = workspaceKey('u', 'TEACHER', '7');
+  const edit = { ...openDraft(scope, { type: 'node', current: graph.nodes[0] }), fields: draft };
+  const verifying = checkGraphAccess('7', readGraph('7', signal));
+  assert.equal(graphView(check, undefined, null, 'fetching').mode, 'recheck');
+  const verified = await verifying;
+  assert.equal(graphView(check, verified, null, 'idle').mode, 'content');
+  assert.strictEqual(retainDraft(scope, edit, verified), edit);
   assert.equal(writes.length, 1);
   await saveNode('7', draft, current);
   const payload = { ...draft, courseId: '7', version: 3 };
   assert.deepEqual(writes, [['token-1', payload], ['token-2', payload]]);
-  assert.equal(writeAccessAction(new ApiError(401, 'SESSION_EXPIRED', '会话过期')), 'deny');
-  assert.equal(writeAccessAction(new ApiError(403, 'PASSWORD_CHANGE_REQUIRED', '请先修改初始密码')), 'deny');
+  for (const error of [new ApiError(401, 'SESSION_EXPIRED', '会话过期'),
+    new ApiError(403, 'PASSWORD_CHANGE_REQUIRED', '请先修改初始密码')]) {
+    const denied = nextGraphCheck(initialCheck, error);
+    assert.deepEqual(graphView(denied, verified, null, 'idle'), { mode: 'failure', error });
+  }
 });
 
 test('a missing relation triggers a course read that distinguishes stale data from revoked access', async t => {
@@ -214,19 +230,158 @@ test('a missing relation triggers a course read that distinguishes stale data fr
     return reads++ === 0 ? Response.json({ data: emptyGraph }) : missing();
   });
 
+  let check;
   await assert.rejects(removeEdge('7', '25'), error => {
     assert.equal(error.status, 404);
-    assert.equal(writeAccessAction(error), 'recheck');
+    check = nextGraphCheck(initialCheck, error);
+    assert.equal(check.denial, undefined);
     return true;
   });
   const signal = new AbortController().signal;
   const stillAllowed = await checkGraphAccess('7', readGraph('7', signal));
-  assert.deepEqual(graphView(stillAllowed, null, true), { mode: 'content', data: emptyGraph });
+  assert.deepEqual(graphView(check, stillAllowed, null, 'idle'), { mode: 'content', data: emptyGraph });
   const revoked = await checkGraphAccess('7', readGraph('7', signal));
-  const view = graphView(revoked, null, true);
+  const view = graphView(check, revoked, null, 'idle');
   assert.equal(view.mode, 'failure');
   assert.equal(view.error.status, 404);
   assert.equal(Object.hasOwn(view, 'data'), false);
+});
+
+function readKey(check, visit = 'visit', user = 'u', course = '7') {
+  return JSON.stringify(knowledgeKey(user, course, visit, check.attempt));
+}
+
+test('a write 404 hides graph and draft until a new GET confirms access, even if an older GET completes', async t => {
+  clearCsrf();
+  t.after(clearCsrf);
+  const scope = workspaceKey('u', 'TEACHER', '7');
+  const fields = { name: '未保存名称', chapterId: '3', description: '', status: 'ACTIVE' };
+  const original = { ...fields, id: '11', name: '原名称', version: 3 };
+  const graph = { ...emptyGraph, nodes: [original] };
+  const draft = { ...openDraft(scope, { type: 'node', current: original }), fields };
+  const cache = new Map();
+  const signal = new AbortController().signal;
+  let finishOlderRead;
+  const olderResponse = new Promise(resolve => { finishOlderRead = resolve; });
+  let finishRecheck;
+  const recheckResponse = new Promise(resolve => { finishRecheck = resolve; });
+  let reads = 0;
+  let writes = 0;
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } });
+    if (request.method === 'PATCH') {
+      writes++;
+      return Response.json({ code: 'NOT_FOUND' }, { status: 404 });
+    }
+    switch (reads++) {
+      case 0: return Response.json({ data: graph });
+      case 1: return olderResponse;
+      case 2: return recheckResponse;
+      case 3: throw new TypeError('Failed to fetch');
+      default: return Response.json({ data: { ...graph, nodes: [{ ...original, version: 4 }] } });
+    }
+  });
+
+  async function load(check) {
+    const access = await checkGraphAccess('7', readGraph('7', signal));
+    cache.set(readKey(check), access);
+  }
+  function view(check, fetchStatus, error = null) {
+    return graphView(check, cache.get(readKey(check)), error, fetchStatus);
+  }
+
+  await load(initialCheck);
+  const authorized = { status: 'success', fetchStatus: 'idle', data: cache.get(readKey(initialCheck)) };
+  assert.equal(canWriteGraph(initialCheck, initialCheck, authorized), true);
+  const olderRead = load(initialCheck);
+  let check;
+  await assert.rejects(saveNode('7', fields, original), error => {
+    assert.equal(error.status, 404);
+    check = nextGraphCheck(initialCheck, error);
+    return true;
+  });
+  const recheck = load(check);
+  assert.deepEqual(view(check, 'fetching'), { mode: 'recheck', fetchStatus: 'fetching' });
+  finishOlderRead(Response.json({ data: graph }));
+  await olderRead;
+  assert.equal(view(initialCheck, 'idle').mode, 'content');
+  assert.equal(view(check, 'fetching').mode, 'recheck');
+  assert.equal(canWriteGraph(initialCheck, check, authorized), false);
+
+  finishRecheck(Response.json({ code: 'DATABASE_UNAVAILABLE' }, { status: 503 }));
+  await assert.rejects(recheck, error => {
+    assert.equal(error.status, 503);
+    assert.deepEqual(view(check, 'idle', error), { mode: 'recheck', fetchStatus: 'idle' });
+    assert.equal(canWriteGraph(check, check, { status: 'error', fetchStatus: 'idle' }), false);
+    return true;
+  });
+  assert.deepEqual(view(check, 'paused'), { mode: 'recheck', fetchStatus: 'paused' });
+  assert.equal(canWriteGraph(check, check, { status: 'pending', fetchStatus: 'paused' }), false);
+  await assert.rejects(load(check), error => {
+    assert.equal(view(check, 'idle', error).mode, 'recheck');
+    return true;
+  });
+
+  const retry = load(check);
+  assert.equal(view(check, 'fetching').mode, 'recheck');
+  await retry;
+  const restored = view(check, 'idle');
+  assert.equal(restored.mode, 'content');
+  assert.equal(canWriteGraph(check, check, { status: 'success', fetchStatus: 'idle', data: restored }), true);
+  assert.strictEqual(retainDraft(scope, draft, restored), draft);
+  assert.deepEqual(editVersion(draft.confirmed, restored.data.nodes[0].version, null), { blocked: true, confirm: 4 });
+  assert.equal(writes, 1);
+});
+
+test('a write still waiting for CSRF carries the cancelled access check signal to fetch', async t => {
+  clearCsrf();
+  t.after(clearCsrf);
+  const writes = new AbortController();
+  let finishCsrf;
+  let sent = 0;
+  const csrfResponse = new Promise(resolve => { finishCsrf = resolve; });
+  t.mock.method(globalThis, 'fetch', async (path, request) => {
+    if (path.endsWith('/auth/csrf')) return csrfResponse;
+    assert.equal(request.signal, writes.signal);
+    request.signal.throwIfAborted();
+    sent++;
+    return Response.json({ data: { deleted: true } });
+  });
+  const pending = removeEdge('7', '25', writes.signal);
+  writes.abort();
+  finishCsrf(Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } }));
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(sent, 0);
+});
+
+test('confirmed revocation clears the draft and successful reads in another scope cannot recover it', async () => {
+  const scope = workspaceKey('u', 'TEACHER', '7');
+  const node = { id: '11', chapterId: '3', name: '原名称', description: '', status: 'ACTIVE', version: 3 };
+  const draft = { ...openDraft(scope, { type: 'node', current: node }), fields: { name: '课程草稿' } };
+  const error = new ApiError(404, 'NOT_FOUND', '不可访问');
+  const check = nextGraphCheck(initialCheck, error);
+  const graph = { ...emptyGraph, nodes: [node] };
+  const denied = await checkGraphAccess('7', Promise.reject(error));
+  assert.deepEqual(graphView(check, denied, null, 'idle'), { mode: 'failure', error });
+  assert.equal(canWriteGraph(check, check, { status: 'success', fetchStatus: 'idle', data: denied }), false);
+  let kept = retainDraft(scope, draft, denied);
+  assert.equal(kept, undefined);
+  const allowedAgain = await checkGraphAccess('7', Promise.resolve(graph));
+  kept = retainDraft(scope, kept, allowedAgain);
+  assert.equal(kept, undefined);
+
+  const otherCourse = await checkGraphAccess('8', Promise.resolve({ ...graph, courseId: '8' }));
+  assert.equal(retainDraft(workspaceKey('u', 'TEACHER', '8'), draft, otherCourse), undefined);
+  assert.equal(retainDraft(workspaceKey('v', 'TEACHER', '7'), draft, allowedAgain), undefined);
+  assert.equal(retainDraft(workspaceKey('u', 'STUDENT', '7'), draft, allowedAgain), undefined);
+  assert.equal(retainDraft(scope, draft, { mode: 'content', data: emptyGraph }), undefined);
+  assert.equal(retainDraft(scope, draft, { mode: 'content', data: { ...graph, courseStatus: 'ARCHIVED' } }), undefined);
+
+  const newerCheck = nextGraphCheck(check, error);
+  assert.notEqual(readKey(check), readKey(newerCheck));
+  assert.notEqual(readKey(check), readKey(check, 'new-visit'));
+  assert.notEqual(readKey(check), readKey(check, 'visit', 'u', '8'));
+  assert.notEqual(readKey(check), readKey(check, 'visit', 'v', '7'));
 });
 
 function graphNodes(ids) {
