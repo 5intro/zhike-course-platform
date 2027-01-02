@@ -168,6 +168,10 @@ export async function runSmoke(env) {
   const visible = await student.request(`/courses/${course.id}`);
   requireResult(visible.id === course.id && visible.status === 'OPEN', '学生无法进入已开放的已选课程');
   console.log('通过：学生初次改密、旧会话失效及课程可见性');
+  return {
+    courseId: course.id, className: classroom.name,
+    teacherLogin: 'teacher_' + suffix, teacherPassword, studentNo, studentPassword: newPassword,
+  };
 }
 
 if (import.meta.main) {

@@ -99,7 +99,14 @@ jobs:
           java -jar "${jars[0]}" >"$log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          if ! node tools/s1-smoke.mjs; then
-            tail -n 100 "$log"
+          npm --prefix web ci --no-audit --no-fund
+          npm --prefix web run build
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.57.0
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          web/node_modules/.bin/vite preview web --host 127.0.0.1 --port 4173 --strictPort >"$RUNNER_TEMP/course-web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$server_pid" "$web_pid" 2>/dev/null || true' EXIT
+          if ! node tests/e2e/exam.mjs "$RUNNER_TEMP/browser/node_modules/playwright/index.mjs"; then
+            tail -n 80 "$log" "$RUNNER_TEMP/course-web.log"
             exit 1
           fi

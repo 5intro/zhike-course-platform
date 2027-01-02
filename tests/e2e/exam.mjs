@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+import { runSmoke } from '../../tools/s1-smoke.mjs';
+
+const preview = new URL(process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173');
+assert(preview.protocol === 'http:' && preview.hostname === '127.0.0.1' &&
+  preview.pathname === '/' && !preview.username && !preview.password && !preview.search && !preview.hash);
+
+async function login(page, username, password) {
+  await page.goto(preview.origin + '/login');
+  await page.getByLabel('登录名 / 学号').fill(username);
+  await page.getByLabel('密码', { exact: true }).fill(password);
+  await page.getByRole('button', { name: '进入工作台' }).click();
+  await page.getByRole('heading', { name: /^我的课程/ }).waitFor();
+}
+
+const beijingInput = (offsetMinutes) => new Date(Date.now() + (480 + offsetMinutes) * 60_000).toISOString().slice(0, 16);
+
+async function draftAsTeacher(page, fixture) {
+  await login(page, fixture.teacherLogin, fixture.teacherPassword);
+  await page.goto(preview.origin + '/exams/new?courseId=' + fixture.courseId);
+  await page.getByRole('heading', { name: '创建考试' }).waitFor();
+  await page.getByLabel('考试名称').fill('数据结构阶段测验');
+  const classes = page.getByRole('combobox', { name: '应考班级', exact: true });
+  await classes.focus();
+  await classes.press('ArrowDown');
+  await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
+    .getByText(fixture.className, { exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page.getByLabel('开始时间（北京时间）').fill(beijingInput(30));
+  await page.getByLabel('结束时间（北京时间）').fill(beijingInput(150));
+  await page.getByText('考试题库暂未接通，草稿可保留', { exact: false }).waitFor();
+  await page.getByRole('button', { name: '保存草稿' }).click();
+  await page.getByRole('heading', { name: '数据结构阶段测验' }).waitFor();
+  const id = new URL(page.url()).pathname.split('/').at(-1);
+  assert.match(id, /^\d+$/);
+  return id;
+}
+
+async function checkStudent(page, fixture, id) {
+  await login(page, fixture.studentNo, fixture.studentPassword);
+  await page.goto(preview.origin + '/exams');
+  await page.getByText('暂无考试', { exact: true }).waitFor();
+  const response = await page.request.get(preview.origin + '/api/v1/exams/' + id);
+  assert.equal(response.status(), 404);
+  await page.goto(preview.origin + '/exams/new');
+  await page.getByRole('heading', { name: /^我的课程/ }).waitFor();
+}
+
+async function main() {
+  assert(process.argv[2], '传入 CI 中 Playwright 的位置');
+  const fixture = await runSmoke(process.env);
+  const { chromium } = await import(pathToFileURL(process.argv[2]));
+  const browser = await chromium.launch();
+  try {
+    const teacher = await browser.newPage();
+    const student = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    teacher.setDefaultTimeout(12_000);
+    student.setDefaultTimeout(12_000);
+    const id = await draftAsTeacher(teacher, fixture);
+    await checkStudent(student, fixture, id);
+    console.log('通过：考试草稿表单、题库依赖提示、草稿不可见和学生路由保护');
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : '考试浏览器验收出错');
+  process.exitCode = 1;
+}
