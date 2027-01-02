@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { runSmoke } from '../../tools/s1-smoke.mjs';
+import { runSmoke, smokeOrigin, SmokeSession } from '../../tools/s1-smoke.mjs';
 import { checkActiveAttempt } from './exam-attempt.mjs';
+import { manageQuestion } from './question-bank.mjs';
 
 const preview = new URL(process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173');
 assert(preview.protocol === 'http:' && preview.hostname === '127.0.0.1' &&
@@ -30,7 +31,7 @@ async function draftAsTeacher(page, fixture) {
   await page.keyboard.press('Escape');
   await page.getByLabel('开始时间（北京时间）').fill(beijingInput(30));
   await page.getByLabel('结束时间（北京时间）').fill(beijingInput(150));
-  await page.getByText('考试题库暂未接通，草稿可保留', { exact: false }).waitFor();
+  await page.getByText('没有符合条件的试题', { exact: true }).waitFor();
   await page.getByRole('button', { name: '保存草稿' }).click();
   await page.getByRole('heading', { name: '数据结构阶段测验' }).waitFor();
   const id = new URL(page.url()).pathname.split('/').at(-1);
@@ -39,6 +40,33 @@ async function draftAsTeacher(page, fixture) {
   await page.getByText('试卷尚未选题', { exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: '发布考试', exact: true }).count(), 0);
   return id;
+}
+
+async function publishFromBank(page, fixture, id) {
+  const teacher = new SmokeSession(smokeOrigin(process.env));
+  await teacher.login(fixture.teacherLogin, fixture.teacherPassword);
+  const stem = '栈按后进先出的顺序取出元素。';
+  const question = await teacher.request('/questions', {
+    method: 'POST', json: {
+      courseId: fixture.courseId, typeCode: 'TRUE_FALSE', difficulty: 'EASY', stem, answer: true,
+    },
+  });
+  await teacher.request(`/questions/${question.id}/status`, {
+    method: 'PATCH', json: { courseId: fixture.courseId, expectedVersion: 1, expectedStatus: 'DRAFT', status: 'AVAILABLE' },
+  });
+  await page.getByRole('button', { name: '编辑草稿' }).click();
+  await page.getByText(stem, { exact: true }).waitFor();
+  await page.getByRole('button', { name: '加入试卷' }).click();
+  await page.getByLabel('第 1 题分值').fill('100');
+  await page.getByRole('button', { name: '保存草稿' }).click();
+  await page.getByRole('heading', { name: '数据结构阶段测验' }).waitFor();
+  await page.getByRole('button', { name: '预览并发布' }).click();
+  await page.getByText(stem, { exact: true }).waitFor();
+  await page.getByRole('button', { name: '发布考试', exact: true }).click();
+  await page.getByRole('button', { name: '确认发布', exact: true }).click();
+  await page.getByRole('button', { name: '发布考试', exact: true }).waitFor({ state: 'hidden' });
+  const result = await teacher.request(`/exams/${id}`);
+  assert.notEqual(result.exam.status, 'DRAFT');
 }
 
 async function checkStudent(page, fixture, id) {
@@ -61,9 +89,15 @@ async function main() {
     const student = await browser.newPage({ viewport: { width: 390, height: 844 } });
     teacher.setDefaultTimeout(12_000);
     student.setDefaultTimeout(12_000);
+    const questionTeacher = await browser.newPage();
+    questionTeacher.setDefaultTimeout(12_000);
+    await manageQuestion(questionTeacher, fixture);
+    await questionTeacher.close();
     const id = await draftAsTeacher(teacher, fixture);
     await checkStudent(student, fixture, id);
-    console.log('通过：考试草稿表单、题库依赖提示、草稿不可见和学生路由保护');
+    console.log('通过：考试草稿表单、空题库提示、草稿不可见和学生路由保护');
+    await publishFromBank(teacher, fixture, id);
+    console.log('通过：浏览器从真实题库选题、计分、预览并发布考试');
     await checkActiveAttempt(student, preview.origin);
     console.log('通过：浏览器答题模拟的持续输入、取消离开、保存失败和保存后离开');
   } finally {

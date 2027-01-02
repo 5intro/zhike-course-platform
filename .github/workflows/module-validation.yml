@@ -83,6 +83,7 @@ jobs:
           docker exec --interactive --env "APP_DB_PASSWORD=$DB_PASSWORD" "$POSTGRES_SERVICE_ID" \
             sh -s < deploy/postgres/01-app-role.sh
           export EXAM_TEST_DB_URL="$DB_URL" EXAM_TEST_DB_USER="$DB_USER" EXAM_TEST_DB_PASSWORD="$DB_PASSWORD"
+          export EXAM_REAL_BANK_TEST=true
           export LAB_POSTGRES_TEST=true
           mvn --batch-mode --no-transfer-progress -f server/pom.xml verify
           BOOTSTRAP_ADMIN_PASSWORD="$(node -e 'console.log(require("node:crypto").randomUUID())')"

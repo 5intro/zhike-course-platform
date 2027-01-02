@@ -51,6 +51,7 @@ export default function ExamPublication({ exam }: { exam: Summary }) {
         {draft && <Space wrap>
           <Button onClick={() => void paper.refetch()} disabled={publish.isPending}>刷新预览</Button>
           <Popconfirm title="发布这场考试？" description="发布会冻结此处预览的试题版本和应考名单。"
+            okText="确认发布" cancelText="取消"
             onConfirm={() => publish.mutateAsync({
               version: exam.version,
               questionVersions: paper.data.map(({ questionId, versionId }) => ({ questionId, versionId })),

@@ -3,16 +3,7 @@ package org.courseplatform.exam;
 import static org.courseplatform.exam.api.ExamQuestionSource.Type.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.net.CookieManager;
-import java.net.CookiePolicy;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -174,7 +165,7 @@ class ExamPostgresHttpTest {
         assertEquals(100, statistics.path("passRate").asInt());
     }
 
-    private void firstSaveWhileStartingAgain(Client student, String exam, String attempt, String question) throws Exception {
+    private void firstSaveWhileStartingAgain(ExamHttpClient student, String exam, String attempt, String question) throws Exception {
         long examId = Long.parseLong(exam);
         long attemptId = Long.parseLong(attempt);
         long questionId = Long.parseLong(question);
@@ -183,17 +174,13 @@ class ExamPostgresHttpTest {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var writer = dataSource.getConnection()) {
             writer.setAutoCommit(false);
             try {
-                int writerPid;
-                try (var statement = writer.createStatement(); var rows = statement.executeQuery("SELECT pg_backend_pid()")) {
-                    assertTrue(rows.next());
-                    writerPid = rows.getInt(1);
-                }
+                int writerPid = ExamPostgresLockProbe.backendPid(writer);
                 try (var statement = writer.prepareStatement("SELECT id FROM exam_attempt WHERE id = ? FOR UPDATE")) {
                     statement.setLong(1, attemptId);
                     try (var rows = statement.executeQuery()) { assertTrue(rows.next()); }
                 }
                 var repeatedStart = executor.submit(() -> student.data("POST", "/exams/" + exam + "/attempts", null));
-                awaitAttemptLockWait(writerPid);
+                ExamPostgresLockProbe.waiterBlockedBy(sql, writerPid);
                 try (var statement = writer.createStatement()) {
                     statement.execute("SET LOCAL lock_timeout = '2s'");
                 }
@@ -222,21 +209,7 @@ class ExamPostgresHttpTest {
         }
     }
 
-    private void awaitAttemptLockWait(int writerPid) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        do {
-            if (Boolean.TRUE.equals(sql.queryForObject("""
-                SELECT EXISTS (
-                    SELECT 1 FROM pg_stat_activity
-                    WHERE datname = current_database() AND ? = ANY(pg_blocking_pids(pid))
-                )
-                """, Boolean.class, writerPid))) return;
-            Thread.sleep(20);
-        } while (System.nanoTime() < deadline);
-        fail("Repeat start never reached the attempt row held by the first save");
-    }
-
-    private void verifyPublicationGuard(Client teacher, String exam, String examPath) throws Exception {
+    private void verifyPublicationGuard(ExamHttpClient teacher, String exam, String examPath) throws Exception {
         String publishPath = examPath + "/publish";
         var preview = teacher.data("GET", examPath + "/preview", null);
         var shown = previewProof(1, preview);
@@ -322,59 +295,14 @@ class ExamPostgresHttpTest {
         }
     }
 
-    private Client session(String username, String password) throws Exception {
-        var client = new Client();
-        client.csrf();
-        String params = "username=" + URLEncoder.encode(username, StandardCharsets.UTF_8)
-            + "&password=" + URLEncoder.encode(password, StandardCharsets.UTF_8);
-        var response = client.send("POST", "/auth/login", params, "application/x-www-form-urlencoded", null);
-        assertEquals(200, response.statusCode(), "login");
-        client.csrf();
-        return client;
-    }
-
-    private final class Client {
-        private final HttpClient http = HttpClient.newBuilder()
-            .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).connectTimeout(Duration.ofSeconds(5)).build();
-        private String header;
-        private String token;
-
-        private HttpResponse<String> send(String method, String path, String body, String contentType,
-                                          String requestKey) throws Exception {
-            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1" + path))
-                .timeout(Duration.ofSeconds(30))
-                .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
-            if (!"GET".equals(method) && header != null) request.header(header, token);
-            if (body != null) request.header("Content-Type", contentType);
-            if (requestKey != null) request.header("Idempotency-Key", requestKey);
-            return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
-        }
-
-        private void csrf() throws Exception {
-            var values = data("GET", "/auth/csrf", null);
-            header = values.path("headerName").asString();
-            token = values.path("token").asString();
-        }
-
-        private JsonNode expect(int code, String method, String path, Object body) throws Exception {
-            return expect(code, method, path, body, UUID.randomUUID().toString());
-        }
-
-        private JsonNode expect(int code, String method, String path, Object body, String key) throws Exception {
-            var result = send(method, path, body == null ? null : json.writeValueAsString(body), "application/json", key);
-            assertEquals(code, result.statusCode(), () -> method + " " + path + " " + result.body());
-            return json.readTree(result.body());
-        }
-
-        private JsonNode data(String method, String path, Object body) throws Exception {
-            return expect(200, method, path, body).path("data");
-        }
+    private ExamHttpClient session(String username, String password) throws Exception {
+        return new ExamHttpClient(port, json).login(username, password);
     }
 
     @TestConfiguration
     static class Fixtures {
         @Bean @Primary MutableClock integrationClock() { return new MutableClock(); }
-        @Bean FixtureBank fixtureBank() { return new FixtureBank(); }
+        @Bean @Primary FixtureBank fixtureBank() { return new FixtureBank(); }
     }
 
     static final class MutableClock extends Clock {
