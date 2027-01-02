@@ -15,7 +15,9 @@ function localInput(offsetMinutes) {
 }
 
 async function selectOption(page, label, text, ordinal = 0) {
-  await page.getByLabel(label, { exact: true }).nth(ordinal).click();
+  const combobox = page.getByRole('combobox', { name: label, exact: true }).nth(ordinal);
+  await combobox.focus();
+  await combobox.press('ArrowDown');
   await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
     .getByText(text, { exact: true }).click();
   await page.keyboard.press('Escape');
