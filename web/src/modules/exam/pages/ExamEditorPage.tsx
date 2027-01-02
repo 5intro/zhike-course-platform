@@ -39,6 +39,7 @@ function Editor({ current, courseHint }: { current?: ExamDetail; courseHint?: st
   const classes = useQuery({ queryKey: ['course-classes', user?.id, courseId], enabled: !!courseId,
     queryFn: ({ signal }) => api<Classroom[]>(`/courses/${courseId}/classes`, { signal }) });
   const bank = useQuery({ queryKey: ['exam-bank', user?.id, courseId, search, page], enabled: !!courseId,
+    staleTime: 0,
     queryFn: ({ signal }) => examApi.bank(courseId, search, page, signal) });
   const save = useMutation({ mutationFn: (value: Metadata) => {
     createKey.current ??= crypto.randomUUID();
@@ -95,6 +96,7 @@ function Editor({ current, courseHint }: { current?: ExamDetail; courseHint?: st
               <div className="exam-stack">
                 <Input.Search aria-label="搜索试题" placeholder="搜索题干" allowClear
                   onSearch={value => { setSearch(value.trim()); setPage(1); }}/>
+                <Button onClick={() => void bank.refetch()} loading={bank.isFetching}>刷新题库</Button>
                 {bank.isPending ? <Loading/> : bank.isError ? <Failure error={bank.error} retry={() => void bank.refetch()}/> :
                   <>
                     <List dataSource={bank.data.items} locale={{ emptyText: '没有符合条件的试题' }}

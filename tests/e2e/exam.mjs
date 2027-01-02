@@ -59,13 +59,19 @@ async function publishFromBank(page, fixture, id) {
   });
   assert.equal(enabled.status(), 200);
   await page.getByRole('button', { name: '编辑草稿' }).click();
-  await page.getByText(stem, { exact: true }).waitFor();
+  await page.waitForURL(`**/exams/${id}/edit`);
+  await page.getByRole('heading', { name: '编辑考试' }).waitFor();
+  await page.getByText(stem, { exact: true }).waitFor().catch(error => {
+    throw new Error('返回考试编辑页后未显示刚启用的题目', { cause: error });
+  });
   await page.getByRole('button', { name: '加入试卷' }).click();
   await page.getByLabel('第 1 题分值').fill('100');
   await page.getByRole('button', { name: '保存草稿' }).click();
   await page.getByRole('heading', { name: '数据结构阶段测验' }).waitFor();
   await page.getByRole('button', { name: '预览并发布' }).click();
-  await page.getByText(stem, { exact: true }).waitFor();
+  await page.getByText(stem, { exact: true }).waitFor().catch(error => {
+    throw new Error('试卷预览未显示选入的题目', { cause: error });
+  });
   await page.getByRole('button', { name: '发布考试', exact: true }).click();
   await page.getByRole('button', { name: '确认发布', exact: true }).click();
   await page.getByRole('button', { name: '发布考试', exact: true }).waitFor({ state: 'hidden' });
