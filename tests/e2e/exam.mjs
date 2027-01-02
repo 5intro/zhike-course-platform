@@ -21,7 +21,7 @@ async function draftAsTeacher(page, fixture) {
   await page.goto(preview.origin + '/exams/new?courseId=' + fixture.courseId);
   await page.getByRole('heading', { name: '创建考试' }).waitFor();
   await page.getByLabel('考试名称').fill('数据结构阶段测验');
-  const classes = page.getByRole('combobox', { name: '应考班级', exact: true });
+  const classes = page.getByLabel('应考班级', { exact: true });
   await classes.focus();
   await classes.press('ArrowDown');
   await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
