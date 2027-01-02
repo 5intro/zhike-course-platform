@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { SmokeSession, smokeOrigin } from '../../tools/s1-smoke.mjs';
 
 export async function checkGraphPasswordGate(student, courseId) {
   const code = await student.request(`/courses/${courseId}/knowledge-graph`, { status: 403 });
@@ -19,9 +18,8 @@ async function post(page, origin, path, data) {
 }
 
 export async function verifyKnowledgeGraph(teacher, student, fixture, webOrigin) {
-  const apiOrigin = smokeOrigin(process.env);
   assert.equal(webOrigin, 'http://127.0.0.1:4173', '浏览器验收只使用 CI 回环站点');
-  const { courseId } = fixture;
+  const { courseId, outsiderSession } = fixture;
   const coursePath = `/courses/${courseId}`;
   const graphPath = `${coursePath}/knowledge-graph`;
   const graphHeading = page => page.getByRole('heading', { name: '课程知识图谱' });
@@ -71,9 +69,8 @@ export async function verifyKnowledgeGraph(teacher, student, fixture, webOrigin)
   await student.goto(`${webOrigin}${coursePath}/questions`);
   await student.waitForURL(webOrigin + '/courses');
 
-  const outsider = new SmokeSession(apiOrigin);
-  await outsider.login(fixture.outsiderLogin, fixture.teacherPassword);
-  await outsider.request(graphPath, { status: 404 });
+  const outsiderDenial = await outsiderSession.request(graphPath, { status: 404 });
+  assert.equal(outsiderDenial, 'NOT_FOUND', '未授课教师不可查看该课程的图谱');
 
   assert.equal((await post(teacher, webOrigin, `${coursePath}/archive`, {})).status(), 200);
   assert.equal((await post(teacher, webOrigin, '/knowledge-chapters', chapterInput)).status(), 409);

@@ -171,7 +171,7 @@ export async function runSmoke(env, { checkBeforeStudentPasswordChange } = {}) {
   console.log('通过：学生初次改密、旧会话失效及课程可见性');
   return {
     courseId: course.id, className: classroom.name,
-    teacherLogin: 'teacher_' + suffix, outsiderLogin: 'outsider_' + suffix,
+    teacherLogin: 'teacher_' + suffix, outsiderSession: otherTeacher,
     teacherPassword, studentNo, studentPassword: newPassword,
   };
 }
