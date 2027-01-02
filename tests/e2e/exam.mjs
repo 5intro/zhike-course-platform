@@ -109,6 +109,10 @@ async function main() {
     student.setDefaultTimeout(12_000);
     await manageQuestion(teacher, fixture);
     console.log('通过：同一教师会话完成题库启停与修订');
+    await teacher.getByRole('navigation', { name: '教学空间' })
+      .getByRole('link', { name: '考试', exact: true }).click();
+    await teacher.waitForURL(preview.origin + '/exams');
+    await teacher.getByRole('heading', { name: '考试', exact: true }).waitFor();
     const id = await draftAsTeacher(teacher, fixture);
     await checkStudent(student, fixture, id);
     console.log('通过：考试草稿表单、空题库提示、草稿不可见和学生路由保护');

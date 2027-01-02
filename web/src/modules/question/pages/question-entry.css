@@ -1,0 +1,65 @@
+.course-card.course-entry-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.course-entry-card .course-card-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.course-entry-card .course-card-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.course-entry-card .course-card-footer {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: auto;
+}
+
+.course-entry-card .course-cover {
+  gap: 8px;
+}
+
+.course-entry-card .course-cover .ant-tag {
+  margin-inline-end: 0;
+}
+
+.course-entry-card .question-entry-link {
+  align-self: flex-end;
+  margin: 0 20px 14px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #eaf2ed;
+}
+
+.course-entry-card .question-entry-link:hover,
+.question-entry-recovery a:hover {
+  text-decoration: underline;
+}
+
+.course-entry-card a:focus-visible,
+.question-entry-recovery a:focus-visible {
+  outline: 2px solid #326454;
+  outline-offset: 2px;
+}
+
+.course-entry-card .course-card-main:focus-visible {
+  outline-offset: -3px;
+}
+
+.question-entry-recovery {
+  text-align: center;
+}
+
+.question-entry-recovery a {
+  display: inline-block;
+  margin-top: 8px;
+}
