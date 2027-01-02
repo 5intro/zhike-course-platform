@@ -5,7 +5,9 @@ import { useAuth } from '../shared/auth/AuthProvider';
 import { Failure, Loading } from '../shared/ui/Feedback';
 import { knowledgeAuthRecovery, knowledgeRoutePattern } from '../modules/knowledge/public';
 import Shell from './Shell';
-import { homeFor, sectionForPath } from './navigation';
+import { courseQuestionRoute, questionCoursesPath } from '../modules/question/public';
+import { homeFor, redirectForAccess, type Role } from './navigation';
+import '../modules/question/pages/question-entry.css';
 
 const Login = lazy(() => import('../modules/identity/pages/LoginPage'));
 const Account = lazy(() => import('../modules/identity/pages/AccountPage'));
@@ -18,7 +20,7 @@ const Classes = lazy(() => import('../modules/classroom/pages/ClassesPage'));
 const Classroom = lazy(() => import('../modules/classroom/pages/ClassPage'));
 const Import = lazy(() => import('../modules/classroom/pages/ImportPage'));
 const wait = (node: ReactNode) => element(Suspense, { fallback: element(Loading) }, node);
-function Guard({ role }: { role?: string }) {
+function Guard({ role }: { role?: Role }) {
   const { user, loading, error } = useAuth();
   const { pathname } = useLocation();
   const knowledge = !role && !!matchPath(knowledgeRoutePattern, pathname);
@@ -27,12 +29,8 @@ function Guard({ role }: { role?: string }) {
   if (error && !recovering) return knowledge
     ? element(KnowledgeSessionRetry, { error })
     : element(Failure, { error, retry: () => window.location.reload() });
-  if (!user) return element(Navigate, { to: '/login', replace: true });
-  if (user.mustChangePassword && pathname !== '/account') return element(Navigate, { to: '/account', replace: true });
-  const section = sectionForPath(pathname);
-  if ((section && !section.roles.includes(user.role)) || (role && role !== user.role)) {
-    return element(Navigate, { to: homeFor(user.role), replace: true });
-  }
+  const redirect = redirectForAccess(pathname, user, role);
+  if (redirect) return element(Navigate, { to: redirect, replace: true });
   // Keep only the graph workspace mounted through a recoverable global auth error.
   if (knowledge) return element(Fragment, null,
     element('div', { hidden: recovering }, element(Outlet)),
@@ -56,7 +54,8 @@ export const router = createBrowserRouter([
     { path: 'courses', element: wait(element(Courses)) }, { path: 'courses/:id', element: wait(element(Course)) },
     { path: knowledgeRoutePattern, element: wait(element(Knowledge)) },
     { element: element(Guard, { role: 'TEACHER' }), children: [
-      { path: 'courses/:id/questions', element: wait(element(QuestionBank)) },
+      { path: questionCoursesPath, element: wait(element(Courses, { key: 'question-courses', mode: 'questions' })) },
+      { path: courseQuestionRoute, element: wait(element(QuestionBank)) },
       { path: 'classes', element: wait(element(Classes)) }, { path: 'classes/:id', element: wait(element(Classroom)) }, { path: 'student-imports', element: wait(element(Import)) },
     ] },
     { element: element(Guard, { role: 'ADMIN' }), children: [{ path: 'admin/users', element: wait(element(Users)) }] },

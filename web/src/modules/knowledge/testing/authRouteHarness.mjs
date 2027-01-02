@@ -41,6 +41,7 @@ export async function loadAuthRoute() {
     '/components/KnowledgeEditor': { KnowledgeEditor: 'KnowledgeEditor' },
     '/app/Shell': { default: () => element(Fragment, null, element('ShellContent'), element(Outlet)) },
     '/knowledge.css': {},
+    '/question-entry.css': {},
   };
   const mocks = Object.fromEntries(Object.entries(deps).map(([name, bindings]) => [name, Object.keys(bindings)]));
   register('./authRouteLoader.mjs', import.meta.url, { data: mocks });
