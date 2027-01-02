@@ -99,6 +99,10 @@ async function main() {
     teacher.setDefaultTimeout(10_000);
     student.setDefaultTimeout(10_000);
     await signIn(teacher, origin, fixture.teacherLogin, fixture.teacherPassword);
+    await teacher.getByRole('navigation', { name: '教学空间' })
+      .getByRole('link', { name: '实验与评测', exact: true }).click();
+    await teacher.waitForURL(origin + '/experiments');
+    await teacher.getByRole('heading', { name: '实验与评测', exact: true }).waitFor();
     const id = await editExperiment(teacher, origin, fixture);
     await signIn(student, origin, fixture.studentLogin, fixture.studentPassword);
     await verifyStudent(student, studentContext, origin, fixture, id);

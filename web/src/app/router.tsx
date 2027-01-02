@@ -3,7 +3,9 @@ import { Navigate, Outlet, createBrowserRouter, useLocation } from 'react-router
 import { useAuth } from '../shared/auth/AuthProvider';
 import { Failure, Loading } from '../shared/ui/Feedback';
 import Shell from './Shell';
-import { homeFor, sectionForPath } from './navigation';
+import { courseQuestionRoute, questionCoursesPath } from '../modules/question/public';
+import { homeFor, redirectForAccess, type Role } from './navigation';
+import '../modules/question/pages/question-entry.css';
 
 const Login = lazy(() => import('../modules/identity/pages/LoginPage'));
 const Account = lazy(() => import('../modules/identity/pages/AccountPage'));
@@ -19,18 +21,13 @@ const Experiment = lazy(() => import('../modules/experiment/pages/ExperimentPage
 const ExperimentEditor = lazy(() => import('../modules/experiment/pages/ExperimentEditorPage'));
 const ExperimentGrades = lazy(() => import('../modules/experiment/pages/ExperimentGradesPage'));
 const wait = (node: ReactNode) => <Suspense fallback={<Loading/>}>{node}</Suspense>;
-function Guard({ role }: { role?: string }) {
+function Guard({ role }: { role?: Role }) {
   const { user, loading, error } = useAuth();
   const { pathname } = useLocation();
   if (loading) return <Loading/>;
   if (error) return <Failure error={error} retry={() => window.location.reload()}/>;
-  if (!user) return <Navigate to="/login" replace/>;
-  if (user.mustChangePassword && pathname !== '/account') return <Navigate to="/account" replace/>;
-  const section = sectionForPath(pathname);
-  if ((section && !section.roles.includes(user.role)) || (role && role !== user.role)) {
-    return <Navigate to={homeFor(user.role)} replace/>;
-  }
-  return <Outlet/>;
+  const redirect = redirectForAccess(pathname, user, role);
+  return redirect ? <Navigate to={redirect} replace/> : <Outlet/>;
 }
 function Home() {
   const { user } = useAuth();
@@ -44,7 +41,8 @@ export const router = createBrowserRouter([
     { path: 'experiments', element: wait(<Experiments/>) },
     { path: 'experiments/:id', element: wait(<Experiment/>) },
     { element: <Guard role="TEACHER"/>, children: [
-      { path: 'courses/:id/questions', element: wait(<QuestionBank/>) },
+      { path: questionCoursesPath, element: wait(<Courses key="question-courses" mode="questions"/>) },
+      { path: courseQuestionRoute, element: wait(<QuestionBank/>) },
       { path: 'classes', element: wait(<Classes/>) }, { path: 'classes/:id', element: wait(<Classroom/>) }, { path: 'student-imports', element: wait(<Import/>) },
       { path: 'experiments/new', element: wait(<ExperimentEditor/>) },
       { path: 'experiments/:id/edit', element: wait(<ExperimentEditor/>) },
