@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { runSmoke, smokeOrigin, SmokeSession } from '../../tools/s1-smoke.mjs';
+import { runSmoke } from '../../tools/s1-smoke.mjs';
 import { checkActiveAttempt } from './exam-attempt.mjs';
 import { manageQuestion } from './question-bank.mjs';
 
@@ -19,7 +19,6 @@ async function login(page, username, password) {
 const beijingInput = (offsetMinutes) => new Date(Date.now() + (480 + offsetMinutes) * 60_000).toISOString().slice(0, 16);
 
 async function draftAsTeacher(page, fixture) {
-  await login(page, fixture.teacherLogin, fixture.teacherPassword);
   await page.goto(preview.origin + '/exams/new?courseId=' + fixture.courseId);
   await page.getByRole('heading', { name: '创建考试' }).waitFor();
   await page.getByLabel('考试名称').fill('数据结构阶段测验');
@@ -43,17 +42,22 @@ async function draftAsTeacher(page, fixture) {
 }
 
 async function publishFromBank(page, fixture, id) {
-  const teacher = new SmokeSession(smokeOrigin(process.env));
-  await teacher.login(fixture.teacherLogin, fixture.teacherPassword);
+  const csrf = await page.request.get(preview.origin + '/api/v1/auth/csrf');
+  assert.equal(csrf.status(), 200);
+  const { data: proof } = await csrf.json();
+  const headers = { [proof.headerName]: proof.token };
   const stem = '栈按后进先出的顺序取出元素。';
-  const question = await teacher.request('/questions', {
-    method: 'POST', json: {
+  const created = await page.request.post(preview.origin + '/api/v1/questions', {
+    headers, data: {
       courseId: fixture.courseId, typeCode: 'TRUE_FALSE', difficulty: 'EASY', stem, answer: true,
     },
   });
-  await teacher.request(`/questions/${question.id}/status`, {
-    method: 'PATCH', json: { courseId: fixture.courseId, expectedVersion: 1, expectedStatus: 'DRAFT', status: 'AVAILABLE' },
+  assert.equal(created.status(), 200);
+  const { data: question } = await created.json();
+  const enabled = await page.request.patch(`${preview.origin}/api/v1/questions/${question.id}/status`, {
+    headers, data: { courseId: fixture.courseId, expectedVersion: 1, expectedStatus: 'DRAFT', status: 'AVAILABLE' },
   });
+  assert.equal(enabled.status(), 200);
   await page.getByRole('button', { name: '编辑草稿' }).click();
   await page.getByText(stem, { exact: true }).waitFor();
   await page.getByRole('button', { name: '加入试卷' }).click();
@@ -65,7 +69,9 @@ async function publishFromBank(page, fixture, id) {
   await page.getByRole('button', { name: '发布考试', exact: true }).click();
   await page.getByRole('button', { name: '确认发布', exact: true }).click();
   await page.getByRole('button', { name: '发布考试', exact: true }).waitFor({ state: 'hidden' });
-  const result = await teacher.request(`/exams/${id}`);
+  const response = await page.request.get(`${preview.origin}/api/v1/exams/${id}`);
+  assert.equal(response.status(), 200);
+  const { data: result } = await response.json();
   assert.notEqual(result.exam.status, 'DRAFT');
 }
 
@@ -89,10 +95,8 @@ async function main() {
     const student = await browser.newPage({ viewport: { width: 390, height: 844 } });
     teacher.setDefaultTimeout(12_000);
     student.setDefaultTimeout(12_000);
-    const questionTeacher = await browser.newPage();
-    questionTeacher.setDefaultTimeout(12_000);
-    await manageQuestion(questionTeacher, fixture);
-    await questionTeacher.close();
+    await manageQuestion(teacher, fixture);
+    console.log('通过：同一教师会话完成题库启停与修订');
     const id = await draftAsTeacher(teacher, fixture);
     await checkStudent(student, fixture, id);
     console.log('通过：考试草稿表单、空题库提示、草稿不可见和学生路由保护');
