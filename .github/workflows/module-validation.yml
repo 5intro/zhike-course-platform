@@ -82,6 +82,9 @@ jobs:
           export DB_PASSWORD
           docker exec --interactive --env "APP_DB_PASSWORD=$DB_PASSWORD" "$POSTGRES_SERVICE_ID" \
             sh -s < deploy/postgres/01-app-role.sh
+          export EXAM_TEST_DB_URL="$DB_URL" EXAM_TEST_DB_USER="$DB_USER" EXAM_TEST_DB_PASSWORD="$DB_PASSWORD"
+          export EXAM_REAL_BANK_TEST=true
+          export LAB_POSTGRES_TEST=true
           mvn --batch-mode --no-transfer-progress -f server/pom.xml verify
           BOOTSTRAP_ADMIN_PASSWORD="$(node -e 'console.log(require("node:crypto").randomUUID())')"
           echo "::add-mask::$BOOTSTRAP_ADMIN_PASSWORD"
@@ -129,24 +132,46 @@ jobs:
           SQL
           kill "$server_pid"
           wait "$server_pid" || true
-          java -jar "${jars[0]}" >"$log" 2>&1 &
+          java -jar "${jars[0]}" --spring.flyway.target=3 >"$log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           wait_for_app "$log"
           upgraded_history="$(read_upgrade_db -c "$history_sql")"
-          [[ "$upgraded_history" == 1,2,3 || "$upgraded_history" == 1,2,3,* ]] ||
-            { echo "升级后期望历史依次包含 V1、V2、V3，实际为 $upgraded_history" >&2; exit 1; }
+          [[ "$upgraded_history" == 1,2,3 ]] ||
+            { echo "升级后期望历史仅有 V1、V2、V3，实际为 $upgraded_history" >&2; exit 1; }
           retained="$(read_upgrade_db -c "SELECT q.display_name FROM question_type_name q JOIN course c ON c.id = q.course_id WHERE c.code = 'CI-V2-UPGRADE' AND c.term = 'CI' AND q.type_code = 'SINGLE_CHOICE'")"
           [[ "$retained" == 'CI V2 retained' ]] || { echo "V2 题库存量记录在升级后未保留" >&2; exit 1; }
           echo "通过 PostgreSQL 17 V2→V3 升级及存量题库记录核验"
+          kill "$server_pid"
+          wait "$server_pid" || true
+          log="$RUNNER_TEMP/course-platform-graph.log"
+          java -jar "${jars[0]}" >"$log" 2>&1 &
+          server_pid=$!
+          wait_for_app "$log"
           npm --prefix web ci --no-audit --no-fund
           npm --prefix web run build
           npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.57.0
           "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
           web/node_modules/.bin/vite preview web --host 127.0.0.1 --port 4173 --strictPort >"$RUNNER_TEMP/course-web.log" 2>&1 &
           web_pid=$!
-          trap 'kill "$server_pid" "$web_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$server_pid" "$web_pid" 2>/dev/null || true; wait "$server_pid" "$web_pid" 2>/dev/null || true' EXIT
           if ! node tests/e2e/question-bank.mjs "$RUNNER_TEMP/browser/node_modules/playwright/index.mjs"; then
+            tail -n 80 "$log" "$RUNNER_TEMP/course-web.log"
+            exit 1
+          fi
+          # The graph scenario archives its fixture; exam assertions use a fresh database and login budget.
+          kill "$server_pid"
+          wait "$server_pid" || true
+          exam_db=course_platform_exam_browser
+          docker exec "$POSTGRES_SERVICE_ID" createdb -U postgres -O course_app "$exam_db"
+          export DB_URL="${DB_URL%/*}/$exam_db"
+          log="$RUNNER_TEMP/course-platform-exam.log"
+          java -jar "${jars[0]}" >"$log" 2>&1 &
+          server_pid=$!
+          wait_for_app "$log"
+          exam_history="$(docker exec "$POSTGRES_SERVICE_ID" psql -XAt -v ON_ERROR_STOP=1 -U postgres -d "$exam_db" -c "$history_sql")"
+          echo "考试临时联调库已应用的迁移：$exam_history。上线另验 V1 至 V5 连续迁移。"
+          if ! node tests/e2e/exam.mjs "$RUNNER_TEMP/browser/node_modules/playwright/index.mjs"; then
             tail -n 80 "$log" "$RUNNER_TEMP/course-web.log"
             exit 1
           fi

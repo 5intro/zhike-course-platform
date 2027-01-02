@@ -19,6 +19,11 @@ const QuestionBank = lazy(() => import('../modules/question/pages/QuestionBankPa
 const Classes = lazy(() => import('../modules/classroom/pages/ClassesPage'));
 const Classroom = lazy(() => import('../modules/classroom/pages/ClassPage'));
 const Import = lazy(() => import('../modules/classroom/pages/ImportPage'));
+const Exams = lazy(() => import('../modules/exam/pages/ExamsPage'));
+const Exam = lazy(() => import('../modules/exam/pages/ExamDetailPage'));
+const ExamEditor = lazy(() => import('../modules/exam/pages/ExamEditorPage'));
+const ExamAttempt = lazy(() => import('../modules/exam/pages/ExamAttemptPage'));
+const ExamReview = lazy(() => import('../modules/exam/pages/ExamReviewPage'));
 const wait = (node: ReactNode) => element(Suspense, { fallback: element(Loading) }, node);
 function Guard({ role }: { role?: Role }) {
   const { user, loading, error } = useAuth();
@@ -53,9 +58,15 @@ export const router = createBrowserRouter([
     { index: true, element: element(Home) }, { path: 'account', element: wait(element(Account)) },
     { path: 'courses', element: wait(element(Courses)) }, { path: 'courses/:id', element: wait(element(Course)) },
     { path: knowledgeRoutePattern, element: wait(element(Knowledge)) },
+    { path: 'exams', element: wait(element(Exams)) }, { path: 'exams/:id', element: wait(element(Exam)) },
+    { element: element(Guard, { role: 'STUDENT' }), children: [
+      { path: 'exams/:id/attempts/:attemptId', element: wait(element(ExamAttempt)) },
+    ] },
     { element: element(Guard, { role: 'TEACHER' }), children: [
       { path: questionCoursesPath, element: wait(element(Courses, { key: 'question-courses', mode: 'questions' })) },
       { path: courseQuestionRoute, element: wait(element(QuestionBank)) },
+      { path: 'exams/new', element: wait(element(ExamEditor)) }, { path: 'exams/:id/edit', element: wait(element(ExamEditor)) },
+      { path: 'exams/:id/review', element: wait(element(ExamReview)) },
       { path: 'classes', element: wait(element(Classes)) }, { path: 'classes/:id', element: wait(element(Classroom)) }, { path: 'student-imports', element: wait(element(Import)) },
     ] },
     { element: element(Guard, { role: 'ADMIN' }), children: [{ path: 'admin/users', element: wait(element(Users)) }] },

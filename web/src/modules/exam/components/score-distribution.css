@@ -1,0 +1,49 @@
+.exam-score-distribution {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.exam-score-distribution__note {
+  margin: 0 0 12px;
+}
+
+.exam-score-distribution__list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exam-score-distribution__row {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.exam-score-distribution__caption,
+.exam-score-distribution__figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  min-width: 0;
+}
+
+.exam-score-distribution__caption {
+  justify-content: space-between;
+}
+
+.exam-score-distribution__figures {
+  font-variant-numeric: tabular-nums;
+}
+
+.exam-score-distribution__track {
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.exam-score-distribution__bar {
+  height: 100%;
+  border-radius: inherit;
+}
