@@ -73,12 +73,18 @@ async function publishFromBank(page, fixture, id) {
     throw new Error('试卷预览未显示选入的题目', { cause: error });
   });
   await page.getByRole('button', { name: '发布考试', exact: true }).click();
+  const published = page.waitForResponse(response => response.request().method() === 'POST' &&
+    new URL(response.url()).pathname === `/api/v1/exams/${id}/publish`);
   await page.getByRole('button', { name: '确认发布', exact: true }).click();
-  await page.getByRole('button', { name: '发布考试', exact: true }).waitFor({ state: 'hidden' });
+  const receipt = await published;
+  const publicationResult = await receipt.json();
+  assert.equal(receipt.status(), 200, `发布请求失败 (${publicationResult.code ?? receipt.status()})`);
+  assert.equal(publicationResult.data.exam.status, 'PUBLISHED');
+  await page.getByRole('button', { name: '阅卷与统计' }).waitFor();
   const response = await page.request.get(`${preview.origin}/api/v1/exams/${id}`);
   assert.equal(response.status(), 200);
   const { data: result } = await response.json();
-  assert.notEqual(result.exam.status, 'DRAFT');
+  assert.equal(result.exam.status, 'PUBLISHED');
 }
 
 async function checkStudent(page, fixture, id) {
