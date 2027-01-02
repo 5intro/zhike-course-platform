@@ -34,10 +34,13 @@ public record QuestionInput(long courseId, Type typeCode, Difficulty difficulty,
         Difficulty difficulty = difficulty(body.get("difficulty"));
         String stem = text(body.get("stem"), "stem", 4000, false);
         String explanation = text(body.getOrDefault("explanation", ""), "explanation", 4000, true);
+        return new QuestionInput(course, type, difficulty, stem, explanation, parseContent(type, body));
+    }
+
+    public static Content parseContent(Type type, Map<String, Object> body) {
         Object answer = body.get("answer");
         if (type == Type.SINGLE_CHOICE || type == Type.MULTI_CHOICE) {
-            return new QuestionInput(course, type, difficulty, stem, explanation,
-                    choice(type, body.get("options"), answer));
+            return choice(type, body.get("options"), answer);
         }
         if (body.containsKey("options")) {
             throw new Invalid("options", "判断题和简答题不能包含选项");
@@ -48,7 +51,7 @@ public record QuestionInput(long courseId, Type typeCode, Difficulty difficulty,
         if (type == Type.SHORT_ANSWER) {
             answer = text(answer, "answer", 4000, false);
         }
-        return new QuestionInput(course, type, difficulty, stem, explanation, new Content(null, answer));
+        return new Content(null, answer);
     }
 
     private static Content choice(Type type, Object input, Object answer) {
@@ -81,7 +84,7 @@ public record QuestionInput(long courseId, Type typeCode, Difficulty difficulty,
         return new Content(List.copyOf(options), List.copyOf(correct));
     }
 
-    private static long courseId(Object value) {
+    static long courseId(Object value) {
         if (value instanceof String id && id.matches("[1-9][0-9]{0,18}")) {
             try {
                 return Long.parseLong(id);

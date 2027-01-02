@@ -45,10 +45,11 @@ public class QuestionController {
     ApiResponse<PageResult<Summary>> list(@RequestParam long courseId,
                                           @RequestParam(required = false) String typeCode,
                                           @RequestParam(required = false) String difficulty,
+                                          @RequestParam(required = false) String status,
                                           @RequestParam(defaultValue = "") String q,
                                           @RequestParam(defaultValue = "1") int page,
                                           @RequestParam(defaultValue = "20") int pageSize) {
-        return ApiResponse.of(service.list(courseId, typeCode, difficulty, q, page, pageSize));
+        return ApiResponse.of(service.list(courseId, typeCode, difficulty, status, q, page, pageSize));
     }
 
     @PostMapping("/questions")
@@ -59,6 +60,16 @@ public class QuestionController {
     @GetMapping("/questions/{id}")
     ApiResponse<Detail> detail(@PathVariable long id, @RequestParam long courseId) {
         return ApiResponse.of(service.detail(courseId, id));
+    }
+
+    @PatchMapping("/questions/{id}")
+    ApiResponse<Summary> revise(@PathVariable long id, @RequestBody Map<String, Object> body) {
+        return ApiResponse.of(service.revise(id, body));
+    }
+
+    @PatchMapping("/questions/{id}/status")
+    ApiResponse<Summary> changeStatus(@PathVariable long id, @RequestBody Map<String, Object> body) {
+        return ApiResponse.of(service.changeStatus(id, body));
     }
 
     @ExceptionHandler(QuestionInput.Invalid.class)
