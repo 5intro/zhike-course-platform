@@ -2,6 +2,7 @@ package org.courseplatform.exam.application;
 
 import static org.courseplatform.exam.domain.ExamModels.GradingRule.*;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -9,6 +10,7 @@ import org.courseplatform.exam.api.ExamQuestionSource;
 import org.courseplatform.exam.api.ExamQuestionSource.Answer;
 import org.courseplatform.exam.api.ExamQuestionSource.Type;
 import org.courseplatform.exam.domain.ExamModels.PaperQuestion;
+import org.courseplatform.exam.domain.ExamModels.QuestionVersion;
 import org.courseplatform.exam.domain.ExamModels.Snapshot;
 import org.courseplatform.exam.domain.ExamModels.StudentQuestion;
 import org.courseplatform.exam.domain.ExamRules;
@@ -49,24 +51,54 @@ class ExamPaper {
         return resolve(course, picks).stream().map(source -> view(source.row(), source.versionId(), source.snapshot(), true)).toList();
     }
 
-    void freeze(long course, List<QuestionRow> picks) {
-        for (var source : resolve(course, picks)) {
+    List<Resolved> confirmed(long course, List<QuestionRow> picks, List<QuestionVersion> preview) {
+        var expected = expectedVersions(picks, preview);
+        var resolved = resolve(course, picks);
+        for (int index = 0; index < resolved.size(); index++) {
+            if (resolved.get(index).versionId() != expected.get(index)) {
+                throw new ApiException(409, "EXAM_QUESTION_VERSION_CHANGED", "试题版本已变化，请重新预览整张试卷后再确认发布");
+            }
+        }
+        return resolved;
+    }
+
+    void freeze(List<Resolved> resolved) {
+        for (var source : resolved) {
             exams.freezeQuestion(source.row().id(), source.versionId(), json.writeValueAsString(source.snapshot()));
         }
     }
 
-    private record Resolved(QuestionRow row, long versionId, Snapshot snapshot) {}
+    private List<Long> expectedVersions(List<QuestionRow> picks, List<QuestionVersion> preview) {
+        if (picks.size() != preview.size()) throw ApiException.invalid("预览题目必须覆盖当前试卷");
+        var versionIds = new ArrayList<Long>(picks.size());
+        for (int index = 0; index < picks.size(); index++) {
+            var entry = preview.get(index);
+            if (ExamRules.id(entry.questionId()) != picks.get(index).sourceQuestionId()) {
+                throw ApiException.invalid("预览题目编号及顺序必须与当前试卷一致");
+            }
+            versionIds.add(ExamRules.id(entry.versionId()));
+        }
+        return versionIds;
+    }
+
+    record Resolved(QuestionRow row, long versionId, Snapshot snapshot) {}
 
     private List<Resolved> resolve(long course, List<QuestionRow> picks) {
         if (picks.isEmpty()) return List.of();
         var ids = picks.stream().map(QuestionRow::sourceQuestionId).toList();
         var versions = new HashMap<Long, ExamQuestionSource.Snapshot>();
-        for (var source : bank().findCurrentVersions(course, ids)) {
-            if (versions.put(source.questionId(), source) != null) throw badSource();
+        var sourced = bank().findCurrentVersions(course, ids);
+        if (sourced == null) throw badSource();
+        for (var source : sourced) {
+            if (source == null || !ids.contains(source.questionId()) || versions.put(source.questionId(), source) != null) {
+                throw badSource();
+            }
         }
         return picks.stream().map(row -> {
             var source = versions.get(row.sourceQuestionId());
-            if (source == null) throw ApiException.conflict("试卷中有已停用或不属于本课程的题目，请重新选题");
+            if (source == null) {
+                throw new ApiException(409, "EXAM_QUESTION_NOT_SELECTABLE", "试卷中有不可选题目，请重新选题后预览");
+            }
             var snapshot = checkedSnapshot(source);
             return new Resolved(row, source.versionId(), snapshot);
         }).toList();

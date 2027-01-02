@@ -4506,6 +4506,7 @@
     "/exams/{id}/preview": {
       "get": {
         "summary": "教师预览试卷",
+        "description": "返回按试卷顺序排列的题目，草稿发布须回传每题的 questionId 和 versionId。",
         "parameters": [
           {
             "name": "id",
@@ -4593,7 +4594,7 @@
             }
           },
           "409": {
-            "description": "版本或状态竞争",
+            "description": "EXAM_QUESTION_NOT_SELECTABLE 表示当前草稿含不可选试题，CONFLICT 表示题库版本内容不完整或状态冲突。",
             "content": {
               "application/json": {
                 "schema": {
@@ -4623,6 +4624,7 @@
     "/exams/{id}/publish": {
       "post": {
         "summary": "发布考试并冻结试卷和应考名单",
+        "description": "先获取教师预览，再按预览顺序提交题目及来源版本。服务端持课程和考试锁复核。题目改版或已不可选时保留草稿，请重新预览或选题后再次确认。",
         "parameters": [
           {
             "name": "id",
@@ -4718,7 +4720,7 @@
             }
           },
           "409": {
-            "description": "版本或状态竞争",
+            "description": "EXAM_QUESTION_VERSION_CHANGED 表示题目版本变化，EXAM_QUESTION_NOT_SELECTABLE 表示试题当前不可选，CONFLICT 包含草稿版本、状态或幂等键冲突。",
             "content": {
               "application/json": {
                 "schema": {
@@ -4743,7 +4745,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ExamVersionInput"
+                "$ref": "#/components/schemas/ExamPublishInput"
               }
             }
           }
@@ -7317,16 +7319,45 @@
         ],
         "additionalProperties": false
       },
-      "ExamVersionInput": {
+      "ExamPublishInput": {
         "type": "object",
         "properties": {
           "version": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "预览所对应的考试草稿版本。"
+          },
+          "questionVersions": {
+            "type": "array",
+            "description": "教师预览中每题的来源题目编号和来源版本编号，按当前试卷顺序提交且完整覆盖试卷。",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/ExamQuestionVersion"
+            }
           }
         },
         "required": [
-          "version"
+          "version",
+          "questionVersions"
+        ],
+        "additionalProperties": false
+      },
+      "ExamQuestionVersion": {
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "versionId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          }
+        },
+        "required": [
+          "questionId",
+          "versionId"
         ],
         "additionalProperties": false
       },

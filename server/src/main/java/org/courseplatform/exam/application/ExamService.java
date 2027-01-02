@@ -114,27 +114,25 @@ public class ExamService implements CourseActivityPort.Contributor {
     }
 
     @Transactional
-    public Detail publish(long id, int version, String key) {
+    public Detail publish(long id, PublishInput input, String key) {
         var existing = access.get(id);
         var course = access.writableCourse(existing.courseId());
         if (!"OPEN".equals(course.status())) throw ApiException.conflict("课程开放后才能发布考试");
         var exam = exams.lock(id);
-        return requests.execute("PUBLISH:" + id, key, new VersionInput(version), () -> publishDraft(exam, version));
+        return requests.execute("PUBLISH:" + id, key, input, () -> publishDraft(exam, input));
     }
 
-    private Detail publishDraft(ExamRow exam, int version) {
+    private Detail publishDraft(ExamRow exam, PublishInput input) {
         long id = exam.id();
-        if (exam.publishedAt() != null && exam.version() == version + 1 && exam.resultsPublishedAt() == null) {
-            return teacherDetail(exam);
-        }
-        requireDraft(exam, version);
+        requireDraft(exam, input.version());
         if (!now().isBefore(exam.opensAt())) throw ApiException.conflict("开始时间已到，请先调整考试时间");
         var picks = exams.questions(id);
         ExamRules.validateTotal(picks.stream().map(this::pick).toList());
+        var confirmedPaper = paper.confirmed(exam.courseId(), picks, input.questionVersions());
         var classIds = exams.classIds(id);
         var students = roster.activeStudents(exam.courseId(), classIds);
         if (students.isEmpty()) throw ApiException.conflict("所选班级没有符合条件的应考学生");
-        paper.freeze(exam.courseId(), picks);
+        paper.freeze(confirmedPaper);
         for (int offset = 0; offset < students.size(); offset += 500) {
             exams.freezeRecipients(id, students.subList(offset, Math.min(offset + 500, students.size())));
         }

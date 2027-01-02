@@ -19,6 +19,10 @@ export interface StudentQuestion {
 export interface PaperQuestion extends StudentQuestion {
   questionId: string; versionId: string; answerKey?: Answer | null; explanation?: string | null;
 }
+export interface PublishExam {
+  version: number;
+  questionVersions: Pick<PaperQuestion, 'questionId' | 'versionId'>[];
+}
 export interface BankQuestion { id: string; type: QuestionType; stem: string }
 export interface SavedAnswer {
   questionId: string; answer: Answer | null; version: number; savedAt: string;

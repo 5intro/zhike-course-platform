@@ -1,6 +1,6 @@
 import { api, type PageResult } from '../../shared/http/client';
 import type { Attempt, BankQuestion, ExamDetail, ExamDraft, Grading, GradingSummary,
-  PaperQuestion, Result, SavedAnswer, Answer, Statistics, Summary } from './model';
+  PaperQuestion, PublishExam, Result, SavedAnswer, Answer, Statistics, Summary } from './model';
 
 function params(values: Record<string, string | number | undefined>) {
   const query = new URLSearchParams();
@@ -19,8 +19,8 @@ export const examApi = {
   bank: (courseId: string, q: string, page: number, signal: AbortSignal) =>
     api<PageResult<BankQuestion>>('/exams/question-bank' + params({ courseId, q, page }), { signal }),
   preview: (id: string, signal: AbortSignal) => api<PaperQuestion[]>('/exams/' + id + '/preview', { signal }),
-  publish: (id: string, version: number, key: string) =>
-    api<ExamDetail>('/exams/' + id + '/publish', write('POST', { version }, key)),
+  publish: (id: string, input: PublishExam, key: string) =>
+    api<ExamDetail>('/exams/' + id + '/publish', write('POST', input, key)),
   start: (id: string) => api<Attempt>('/exams/' + id + '/attempts', write('POST')),
   attempt: (id: string, signal?: AbortSignal) => api<Attempt>('/exam-attempts/' + id, { signal }),
   saveAnswer: (id: string, questionId: string, answer: Answer | null, version: number) =>

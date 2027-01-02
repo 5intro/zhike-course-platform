@@ -63,9 +63,9 @@ public class ExamController {
     }
 
     @PostMapping("/exams/{id}/publish")
-    ApiResponse<Detail> publish(@PathVariable long id, @Valid @RequestBody VersionInput input,
+    ApiResponse<Detail> publish(@PathVariable long id, @Valid @RequestBody PublishInput input,
                                 @RequestHeader("Idempotency-Key") String key) {
-        return ApiResponse.of(exams.publish(id, input.version(), key));
+        return ApiResponse.of(exams.publish(id, input, key));
     }
 
     @PostMapping("/exams/{id}/attempts")

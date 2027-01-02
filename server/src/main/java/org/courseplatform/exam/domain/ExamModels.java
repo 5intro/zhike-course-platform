@@ -30,7 +30,10 @@ public final class ExamModels {
                              @NotNull @Min(1) @Max(1440) Integer durationMinutes,
                              @NotNull Boolean showSolutions, @NotNull @Min(0) Integer version,
                              @NotNull @Size(max = 50) List<@NotNull @Valid QuestionPick> questions) {}
-    public record VersionInput(@NotNull @Min(0) Integer version) {}
+    public record QuestionVersion(@NotNull @Pattern(regexp = "[1-9][0-9]{0,18}") String questionId,
+                                  @NotNull @Pattern(regexp = "[1-9][0-9]{0,18}") String versionId) {}
+    public record PublishInput(@NotNull @Min(0) Integer version,
+                               @NotEmpty @Size(max = 50) List<@NotNull @Valid QuestionVersion> questionVersions) {}
     public record SaveInput(@JsonProperty(required = true) Answer answer, @NotNull @Min(0) Integer version) {}
     public record GradeInput(
             @NotNull @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal score,

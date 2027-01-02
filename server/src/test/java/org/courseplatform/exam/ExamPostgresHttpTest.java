@@ -96,20 +96,18 @@ class ExamPostgresHttpTest {
         assertEquals(1L, sql.queryForObject("SELECT COUNT(*) FROM exam WHERE course_id = ?", Long.class, courseId));
         String examPath = "/exams/" + exam;
         teacher.expect(400, "POST", examPath + "/publish", Map.of("version", 0));
-        assertEquals(0L, sql.queryForObject("SELECT COUNT(*) FROM exam_recipient WHERE exam_id = ?", Long.class, Long.parseLong(exam)));
+        var initialPreview = teacher.data("GET", examPath + "/preview", null);
+        teacher.expect(400, "POST", examPath + "/publish", previewProof(0, initialPreview));
+        assertUnpublished(exam);
         teacher.data("PATCH", examPath, draft(courseId, classId, 40, 0));
         teacher.expect(409, "PATCH", examPath, draft(courseId, classId, 40, 0));
-        String publishKey = UUID.randomUUID().toString();
-        var published = teacher.expect(200, "POST", examPath + "/publish", Map.of("version", 1), publishKey).path("data");
-        assertEquals(published, teacher.expect(200, "POST", examPath + "/publish", Map.of("version", 1), publishKey).path("data"));
-        teacher.expect(409, "POST", examPath + "/publish", Map.of("version", 0), publishKey);
+        verifyPublicationGuard(teacher, exam, examPath);
         assertEquals(2L, sql.queryForObject("SELECT COUNT(*) FROM exam_recipient WHERE exam_id = ?", Long.class, Long.parseLong(exam)));
         var preview = teacher.data("GET", examPath + "/preview", null);
         String choiceId = preview.get(0).path("id").asString();
         String essayId = preview.get(1).path("id").asString();
-        assertEquals("101", preview.get(0).path("versionId").asString());
+        assertEquals("201", preview.get(0).path("versionId").asString());
 
-        questions.correct.set("b");
         sql.update("UPDATE class_member SET active = false WHERE class_id = ? AND student_id = ?", classId, studentId);
         addStudent(courseId, classId, outsiderId);
         outsider.expect(404, "GET", examPath, null);
@@ -171,6 +169,55 @@ class ExamPostgresHttpTest {
         assertEquals(1, statistics.path("graded").asInt());
         assertEquals(85, statistics.path("average").asInt());
         assertEquals(100, statistics.path("passRate").asInt());
+    }
+
+    private void verifyPublicationGuard(Client teacher, String exam, String examPath) throws Exception {
+        String publishPath = examPath + "/publish";
+        var preview = teacher.data("GET", examPath + "/preview", null);
+        var shown = previewProof(1, preview);
+        teacher.expect(400, "POST", publishPath, Map.of("version", 1));
+        teacher.expect(400, "POST", publishPath, Map.of("version", 1, "questionVersions",
+            List.of(versionRef(preview.get(1)), versionRef(preview.get(0)))));
+        teacher.expect(400, "POST", publishPath, Map.of("version", 1, "questionVersions",
+            List.of(Map.of("questionId", "1", "versionId", "9223372036854775808"), versionRef(preview.get(1)))));
+        assertUnpublished(exam);
+
+        questions.choice.set(choice(201, "a"));
+        String expiredKey = UUID.randomUUID().toString();
+        assertEquals("EXAM_QUESTION_VERSION_CHANGED",
+            teacher.expect(409, "POST", publishPath, shown, expiredKey).path("code").asString());
+        assertUnpublished(exam);
+
+        questions.choice.set(null);
+        assertEquals("EXAM_QUESTION_NOT_SELECTABLE",
+            teacher.expect(409, "POST", publishPath, shown).path("code").asString());
+        assertUnpublished(exam);
+
+        questions.choice.set(choice(201, "a"));
+        var confirmed = previewProof(1, teacher.data("GET", examPath + "/preview", null));
+        String publishKey = UUID.randomUUID().toString();
+        var published = teacher.expect(200, "POST", publishPath, confirmed, publishKey).path("data");
+        questions.choice.set(choice(301, "b"));
+        assertEquals(published, teacher.expect(200, "POST", publishPath, confirmed, publishKey).path("data"));
+        teacher.expect(409, "POST", publishPath, shown, publishKey);
+        teacher.expect(409, "POST", publishPath, confirmed);
+    }
+
+    private void assertUnpublished(String exam) {
+        long id = Long.parseLong(exam);
+        assertEquals(0L, sql.queryForObject("SELECT COUNT(*) FROM exam_recipient WHERE exam_id = ?", Long.class, id));
+        assertEquals(0L, sql.queryForObject("SELECT COUNT(*) FROM exam_question WHERE exam_id = ? AND snapshot IS NOT NULL", Long.class, id));
+        assertEquals(0L, sql.queryForObject("SELECT COUNT(*) FROM exam WHERE id = ? AND published_at IS NOT NULL", Long.class, id));
+    }
+
+    private Map<String, Object> previewProof(int revision, JsonNode preview) {
+        var versions = new java.util.ArrayList<Map<String, String>>();
+        preview.forEach(question -> versions.add(versionRef(question)));
+        return Map.of("version", revision, "questionVersions", versions);
+    }
+
+    private Map<String, String> versionRef(JsonNode value) {
+        return Map.of("questionId", value.path("questionId").asString(), "versionId", value.path("versionId").asString());
     }
 
     private Map<String, Object> draft(long course, long classId, int essayPoints, int version) {
@@ -277,8 +324,14 @@ class ExamPostgresHttpTest {
         }
     }
 
+    private static ExamQuestionSource.Snapshot choice(long versionId, String correct) {
+        return new ExamQuestionSource.Snapshot(1, versionId, SINGLE_CHOICE, "Choice",
+            List.of(new ExamQuestionSource.Option("a", "First"), new ExamQuestionSource.Option("b", "Second")),
+            new ExamQuestionSource.Answer(List.of(correct), null, null), PRIVATE_SOLUTION);
+    }
+
     static final class FixtureBank implements ExamQuestionSource {
-        private final AtomicReference<String> correct = new AtomicReference<>("a");
+        private final AtomicReference<Snapshot> choice = new AtomicReference<>(choice(101, "a"));
 
         @Override
         public PageResult<Candidate> search(long course, String query, int page, int size) {
@@ -288,12 +341,10 @@ class ExamPostgresHttpTest {
 
         @Override
         public List<Snapshot> findCurrentVersions(long course, List<Long> ids) {
-            var choice = new Snapshot(1, 101, SINGLE_CHOICE, "Choice",
-                List.of(new Option("a", "First"), new Option("b", "Second")),
-                new Answer(List.of(correct.get()), null, null), PRIVATE_SOLUTION);
             var essay = new Snapshot(2, 102, SHORT_ANSWER, "Essay", List.of(),
                 new Answer(null, null, "Reference"), PRIVATE_SOLUTION);
-            return List.of(choice, essay).stream().filter(q -> ids.contains(q.questionId())).toList();
+            return java.util.stream.Stream.of(choice.get(), essay)
+                .filter(q -> q != null && ids.contains(q.questionId())).toList();
         }
     }
 }

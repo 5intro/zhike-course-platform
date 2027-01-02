@@ -34,6 +34,9 @@ async function draftAsTeacher(page, fixture) {
   await page.getByRole('heading', { name: '数据结构阶段测验' }).waitFor();
   const id = new URL(page.url()).pathname.split('/').at(-1);
   assert.match(id, /^\d+$/);
+  await page.getByRole('button', { name: '预览并发布' }).click();
+  await page.getByText('试卷尚未选题', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: '发布考试', exact: true }).count(), 0);
   return id;
 }
 
