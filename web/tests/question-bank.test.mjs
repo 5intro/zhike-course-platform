@@ -126,7 +126,8 @@ test('preview contract selects one branch for each type, including both one-answ
   assert.equal(response.properties.data.$ref, '#/components/schemas/QuestionDetail');
   const detail = contract.components.schemas.QuestionDetail;
   assert.ok(detail.required.includes('typeCode') && detail.required.includes('content'));
-  assert.equal(detail.properties.content.oneOf, undefined);
+  assert.equal(detail.allOf[0].$ref, '#/components/schemas/QuestionPreviewContent');
+  const { oneOf } = contract.components.schemas.QuestionPreviewContent;
 
   const samples = [
     ['SINGLE_CHOICE', { options, answer: ['A'] }],
@@ -140,7 +141,7 @@ test('preview contract selects one branch for each type, including both one-answ
     globalThis.fetch = async () => json({ data, requestId: 'test' });
     const preview = await getPreview('42', '7', new AbortController().signal);
     assert.deepEqual(preview, data);
-    const branches = detail.oneOf.filter(branch => branch.properties.typeCode.const === preview.typeCode);
+    const branches = oneOf.filter(branch => branch.properties.typeCode.const === preview.typeCode);
     assert.equal(branches.length, 1, typeCode);
     const shape = branches[0].properties.content;
     assert.deepEqual(shape.required, Object.keys(content));
