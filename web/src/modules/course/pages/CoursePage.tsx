@@ -10,6 +10,7 @@ import { RichText } from '../../../shared/ui/RichTextField';
 import CourseEditor, { type CourseInput } from '../components/CourseEditor';
 import { type Course, courseStatus } from '../model';
 import type { Classroom } from '../../classroom/public';
+import { courseQuestionPath } from '../../question/public';
 
 export default function CoursePage() {
   const { id } = useParams(); const { user } = useAuth(); const teacher = user?.role === 'TEACHER'; const navigate = useNavigate(); const cache = useQueryClient(); const { message } = App.useApp();
@@ -31,7 +32,7 @@ export default function CoursePage() {
         <Space wrap>
           <Link to={`/courses/${c.id}/assignments`}>查看作业</Link>
           {teacher && <>
-            <Link to={`/courses/${c.id}/questions`}>题库</Link>
+            <Link to={courseQuestionPath(c.id)}>题库</Link>
             {c.status !== 'ARCHIVED' && <Button onClick={() => setEditing(true)}>编辑课程</Button>}
             {c.status === 'DRAFT' && <>
               <Button type="primary" loading={transition.isPending} onClick={() => transition.mutate('open')}>开放课程</Button>
