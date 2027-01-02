@@ -21,6 +21,12 @@ public class CourseService implements CoursePort {
         boolean student=actor.role().equals("STUDENT") && !c.status().equals("DRAFT") && courses.isStudent(id,actor.id());
         if(!teacher && !student) throw ApiException.missing(); return c;
     }
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public CourseView visibleForUpdate(long id) {
+        visible(id);
+        if (courses.lock(id) == null) throw ApiException.missing();
+        return visible(id);
+    }
     public CourseView requireTeacher(long id, boolean lock) {
         var actor=CurrentUser.get(); actor.require("TEACHER");
         if(!courses.isTeacher(id,actor.id())) throw ApiException.missing();

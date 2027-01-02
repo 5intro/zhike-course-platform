@@ -1,0 +1,152 @@
+package org.courseplatform.experiment.application;
+
+import org.courseplatform.experiment.application.ExperimentModels.*;
+import org.courseplatform.bootstrap.CoursePlatformApplication;
+import org.courseplatform.experiment.infrastructure.ExperimentMapper;
+import org.courseplatform.identity.api.CurrentUser;
+import org.courseplatform.platform.web.ApiException;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+import static org.courseplatform.experiment.application.ExperimentModels.Kind.*;
+import static org.courseplatform.experiment.application.ExperimentModels.Visibility.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.when;
+
+/** Uses a fresh disposable PostgreSQL database through the normal Flyway path. */
+@SpringBootTest(classes = CoursePlatformApplication.class,
+        properties = {"app.bootstrap.enabled=false", "app.lab.runner-enabled=false"})
+@EnabledIfEnvironmentVariable(named = "LAB_POSTGRES_TEST", matches = "true")
+class LabPostgresTest {
+    @Autowired ExperimentService experiments;
+    @Autowired ExperimentMapper mapper;
+    @Autowired LabSubmissionService submissions;
+    @Autowired LabQueueTransactions queue;
+    @Autowired JdbcTemplate db;
+
+    @MockitoBean RunnerPort runner;
+
+    @Test
+    void freezesRosterAndCasesAndFencesConcurrentSubmissionAndLease() throws Exception {
+        long teacher = user("TEACHER");
+        long student = user("STUDENT");
+        long outsider = user("STUDENT");
+        String unique = UUID.randomUUID().toString();
+        long course = id("INSERT INTO course(code,term,title,status) VALUES (?,'TEST','评测测试','OPEN') RETURNING id", unique);
+        db.update("INSERT INTO course_teacher(course_id,teacher_id) VALUES(?,?)", course, teacher);
+        long cls = id("INSERT INTO teaching_class(name,grade,major,head_teacher_id,founded_on) " +
+                "VALUES('评测班','TEST','CS',?,CURRENT_DATE) RETURNING id", teacher);
+        db.update("INSERT INTO course_class(course_id,class_id) VALUES (?,?)", course, cls);
+        db.update("INSERT INTO class_member(class_id,student_id) VALUES (?,?)", cls, student);
+        db.update("INSERT INTO enrollment(course_id,student_id) VALUES (?,?),(?,?)", course, student, course, outsider);
+
+        var now = OffsetDateTime.now();
+        var form = new Edit("" + course, "加法", "完成程序", "整数", "结果", now.minusMinutes(1), now.plusHours(1),
+                500, 32, List.of("" + cls), List.of(),
+                List.of(new CaseInput("public", "sum", PUBLIC), new CaseInput("hidden", "secret", HIDDEN)), null);
+        var draft = as(teacher, "TEACHER", () -> experiments.create(form, "create"));
+        long experiment = Long.parseLong(draft.id());
+        var published = as(teacher, "TEACHER", () -> experiments.publish(experiment, new Publish(draft.version()), "publish"));
+        var publicDetail = as(student, "STUDENT", () -> experiments.detail(experiment));
+        assertEquals(List.of(PUBLIC), publicDetail.cases().stream().map(CaseView::visibility).toList());
+        db.update("INSERT INTO class_member(class_id,student_id) VALUES (?,?)", cls, outsider);
+        assertEquals(404, assertThrows(ApiException.class,
+                () -> as(outsider, "STUDENT", () -> experiments.detail(experiment))).status);
+
+        var edit = new Edit(form.courseId(), "加法修订", form.description(), form.inputDescription(), form.outputDescription(),
+                form.opensAt(), form.closesAt(), form.timeLimitMs(), form.memoryLimitMiB(), form.classIds(),
+                form.knowledgePointIds(), List.of(new CaseInput("next", "next", HIDDEN)), published.version());
+        var revised = as(teacher, "TEACHER", () -> experiments.update(experiment, edit));
+        assertTrue(revised.hasDraft());
+        assertNotEquals(published.experimentVersionId(), revised.experimentVersionId());
+        assertEquals(published.experimentVersionId(), as(student, "STUDENT",
+                () -> experiments.detail(experiment)).experimentVersionId());
+
+        var send = new Send(published.experimentVersionId(), "c", "int main(void) { return 0; }");
+        assertEquals(503, assertThrows(ApiException.class,
+                () -> as(student, "STUDENT", () -> submissions.submit(experiment, FORMAL, send, "ready"))).status);
+        when(runner.configured()).thenReturn(true);
+
+        var submitted = as(student, "STUDENT", () -> submissions.submit(experiment, FORMAL, send, "same"));
+        assertEquals(submitted.id(), as(student, "STUDENT", () ->
+                submissions.submit(experiment, FORMAL, send, "same")).id());
+        assertEquals(429, assertThrows(ApiException.class,
+                () -> as(student, "STUDENT", () -> submissions.submit(experiment, SAMPLE, send, "another"))).status);
+        assertEquals(404, assertThrows(ApiException.class, () -> as(outsider, "STUDENT", () ->
+                submissions.detail(Long.parseLong(submitted.id())))).status);
+
+        var barrier = new CountDownLatch(1);
+        LabQueueTransactions.Lease lease;
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            var first = threads.submit(() -> { barrier.await(); return queue.claim(true); });
+            var second = threads.submit(() -> { barrier.await(); return queue.claim(true); });
+            barrier.countDown();
+            var a = first.get(5, TimeUnit.SECONDS);
+            var b = second.get(5, TimeUnit.SECONDS);
+            assertTrue((a == null) ^ (b == null));
+            lease = a == null ? b : a;
+        }
+
+        queue.failed(lease, true);
+        db.update("UPDATE lab_submission SET next_poll_at=now()-interval '1 second' WHERE id=?", lease.job().id());
+        var replacementLease = queue.claim(false);
+        assertNotNull(replacementLease);
+        assertEquals(2, replacementLease.job().attemptGeneration());
+
+        var expected = mapper.cases(Long.parseLong(send.experimentVersionId()), false, HIDDEN);
+        assertEquals("hidden", expected.getFirst().stdin());
+        var fact = new RunnerPort.CaseFact("" + expected.getFirst().id(), RunnerPort.Outcome.OK,
+                "secret\n", "hidden input", 8, 96);
+        var judgement = LabJudge.grade(FORMAL, expected,
+                new RunnerPort.Result(RunnerPort.JobStatus.COMPLETED, null, null, List.of(fact)));
+        queue.completed(lease, judgement);
+        assertEquals(Status.COMPILING, as(student, "STUDENT", () -> submissions.detail(lease.job().id())).status());
+
+        queue.completed(replacementLease, judgement);
+        var result = as(student, "STUDENT", () -> submissions.detail(lease.job().id()));
+        assertEquals(new BigDecimal("100.00"), result.score());
+        assertNull(result.caseResults().getFirst().stdout());
+        assertNull(result.caseResults().getFirst().stderr());
+        assertEquals(new BigDecimal("100.00"), as(teacher, "TEACHER", () ->
+                submissions.grades(experiment, 1, 20)).items().getFirst().highestScore());
+    }
+
+    private long user(String role) {
+        String key = UUID.randomUUID().toString();
+        return id("INSERT INTO app_user(login_name,student_no,display_name,password_hash,role,status,must_change_password) " +
+                        "VALUES(?,?,?,'test-only',?,'ACTIVE',false) RETURNING id", key,
+                "STUDENT".equals(role) ? key : null, role, role);
+    }
+
+    private long id(String sql, Object... args) {
+        Long value = db.queryForObject(sql, Long.class, args);
+        return java.util.Objects.requireNonNull(value);
+    }
+
+    private static <T> T as(long id, String role, Supplier<T> action) {
+        record Actor(long id, String role) implements CurrentUser.Principal {}
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new Actor(id, role), null, List.of()));
+        SecurityContextHolder.setContext(context);
+        try {
+            return action.get();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+}
