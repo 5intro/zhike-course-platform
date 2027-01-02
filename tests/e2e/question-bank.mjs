@@ -17,31 +17,37 @@ async function login(page, username, password) {
 
 async function verifyRetryFocus(page, trigger, dialog, path, title) {
   // Fail only the first read. Hold the real retry until its loading UI is visible.
-  let release;
-  const pending = new Promise(resolve => { release = resolve; });
+  const verified = Promise.withResolvers();
   let attempts = 0;
   const intercept = async route => {
     if (++attempts === 1) {
       await route.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: '暂时不可用' } });
       return;
     }
-    await pending;
-    await route.continue();
+    let failure;
+    try {
+      await dialog.locator('.page-loading').waitFor({ timeout: 4000 });
+      assert.equal(await dialog.getByText(title, { exact: true }).evaluate(el =>
+        el === document.activeElement), true, '加载期间焦点应留在抽屉标题');
+    } catch (error) {
+      failure = error;
+    }
+    try {
+      await route.continue();
+      verified.resolve(failure);
+    } catch (error) {
+      verified.resolve(failure ?? error);
+    }
   };
-  await page.route(path, intercept);
-  try {
-    await trigger.click();
-    const retry = dialog.getByRole('button', { name: /^重\s*试$/ });
-    await retry.waitFor();
-    await retry.focus();
-    await page.keyboard.press('Enter');
-    await dialog.getByRole('status').waitFor();
-    assert.equal(await dialog.getByText(title, { exact: true }).evaluate(el =>
-      el === document.activeElement), true, '加载期间焦点应留在抽屉标题');
-  } finally {
-    release();
-    await page.unroute(path, intercept);
-  }
+  await page.route(path, intercept, { times: 2 });
+  await trigger.click();
+  const retry = dialog.getByRole('button', { name: /^重\s*试$/ });
+  await retry.waitFor();
+  await retry.focus();
+  await Promise.all([page.waitForRequest(path), page.keyboard.press('Enter')]);
+  const failure = await verified.promise;
+  if (failure) throw failure;
+  console.log('通过：键盘重试焦点保留在', title);
 }
 
 async function verifyQuestionHistory(page, currentQuestion, firstStem, secondStem) {
