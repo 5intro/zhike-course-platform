@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, Drawer, Form, Input, InputNumber, Popconfirm, Space, Statistic, Table } from 'antd';
+import { Alert, Button, Card, Drawer, Form, Input, InputNumber, Popconfirm, Statistic, Table } from 'antd';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../../../shared/auth/AuthProvider';
 import { EmptyState, Failure, Loading } from '../../../shared/ui/Feedback';
 import { PageHeader, StatusTag } from '../../../shared/ui/Page';
 import { examApi } from '../api';
 import { ScoredAnswer } from '../components/Paper';
+import { ScoreDistribution } from '../components/ScoreDistribution';
 import { displayDate, examStatuses, type GradingSummary, type ScoredQuestion, type Summary } from '../model';
 import '../exam.css';
 
@@ -89,7 +90,7 @@ function Review({ exam }: { exam: Summary }) {
           ['应考', data.expected], ['参加', data.participated], ['缺考', data.absent], ['答题中', data.inProgress],
           ['待阅', data.pending], ['已评', data.graded], ['均分', data.average ?? '不适用'], ['通过率', data.passRate == null ? '不适用' : `${data.passRate}%`],
         ].map(([label, value]) => <Card key={label}><Statistic title={label} value={value}/></Card>)}</div>
-        <Card title="成绩分布"><Space wrap size="large">{data.distribution.map(row => <Statistic key={row.label} title={row.label} value={row.count} suffix="人"/>)}</Space></Card>
+        <ScoreDistribution data={data} />
       </>}
       <Card title="答卷列表">
         {attempts.isPending ? <Loading/> : attempts.isError ? <Failure error={attempts.error} retry={() => void attempts.refetch()}/> :
