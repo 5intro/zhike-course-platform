@@ -102,7 +102,7 @@ async function main() {
     await teacher.getByRole('navigation', { name: '教学空间' })
       .getByRole('link', { name: '实验与评测', exact: true }).click();
     await teacher.waitForURL(origin + '/experiments');
-    await teacher.getByRole('heading', { name: '实验与评测', exact: true }).waitFor();
+    await teacher.getByRole('heading', { level: 1, name: /^实验与评测(?:\s*\d+)?$/ }).waitFor();
     const id = await editExperiment(teacher, origin, fixture);
     await signIn(student, origin, fixture.studentLogin, fixture.studentPassword);
     await verifyStudent(student, studentContext, origin, fixture, id);
