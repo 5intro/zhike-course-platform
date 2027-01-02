@@ -27,10 +27,13 @@ export interface Summary {
 }
 export interface Option { id: string; text: string }
 export type Answer = string[] | boolean | string;
-export interface Detail extends Summary {
+export interface QuestionVersion extends Omit<Summary, 'status'> {
   explanation: string;
   content: { options?: Option[]; answer: Answer };
 }
+export interface Detail extends QuestionVersion { status: QuestionStatus }
+export interface HistoricalVersion extends QuestionVersion { createdAt: string }
+export interface RevisionSummary { version: number; difficulty: Difficulty; createdAt: string }
 export interface Draft {
   typeCode: TypeCode;
   difficulty: Difficulty;

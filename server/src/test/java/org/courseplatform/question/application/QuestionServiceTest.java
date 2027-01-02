@@ -127,6 +127,7 @@ class QuestionServiceTest {
         order.verify(mapper).insertVersion(17, 4, input, json.writeValueAsString(input.content()));
         order.verify(mapper).pointToVersion(42, 17, 4);
         order.verify(audit).record(9, "QUESTION_REVISED", "QUESTION", "17", "version=4");
+        verifyNoMoreInteractions(mapper);
     }
 
     @Test void optimisticConflictAndInvalidTransitionsDoNotWrite() {

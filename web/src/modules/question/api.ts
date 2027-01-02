@@ -1,5 +1,8 @@
 import { ApiError, api, type PageResult } from '../../shared/http/client.ts';
-import { createBody, type Catalog, type Detail, type Draft, type Filters, type PublishedQuestionStatus, type Summary, type TypeName } from './model.ts';
+import {
+  createBody, type Catalog, type Detail, type Draft, type Filters, type HistoricalVersion,
+  type PublishedQuestionStatus, type RevisionSummary, type Summary, type TypeName,
+} from './model.ts';
 
 export const pageSize = 20;
 
@@ -18,6 +21,32 @@ export function getQuestions(courseId: string, filters: Filters, signal: AbortSi
 
 export function getPreview(courseId: string, id: string, signal: AbortSignal) {
   return api<Detail>(`/questions/${id}?courseId=${courseId}`, { signal });
+}
+
+export interface HistoryScope { userId: string; courseId: string; id: string }
+
+export function historyPageQuery({ userId, courseId, id }: HistoryScope, page: number, beforeVersion?: number) {
+  const params = new URLSearchParams({ courseId, page: String(page), pageSize: String(pageSize) });
+  if (beforeVersion !== undefined) params.set('beforeVersion', String(beforeVersion));
+  return {
+    queryKey: ['question-history', userId, courseId, id, page, beforeVersion ?? null] as const,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      api<PageResult<RevisionSummary> & { beforeVersion: number }>(`/questions/${id}/versions?${params}`, { signal }),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  };
+}
+
+export function historyVersionQuery({ userId, courseId, id }: HistoryScope, version: number) {
+  return {
+    queryKey: ['question-history-preview', userId, courseId, id, version] as const,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      api<HistoricalVersion>(`/questions/${id}/versions/${version}?courseId=${courseId}`, { signal }),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  };
 }
 
 export function createQuestion(courseId: string, draft: Draft) {
