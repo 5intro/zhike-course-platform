@@ -21,7 +21,9 @@ export async function manageQuestion(page, fixture) {
   await page.getByRole('heading', { name: '课程题库' }).waitFor();
   await page.getByRole('button', { name: '新建试题' }).click();
   const drawer = page.getByRole('dialog', { name: '新建试题' });
-  await drawer.getByLabel('题型', { exact: true }).click();
+  const type = drawer.getByLabel('题型', { exact: true });
+  await type.focus();
+  await type.press('ArrowDown');
   await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
     .getByText('判断题', { exact: true }).click();
   const firstStem = '链表的节点必须连续存放。';
