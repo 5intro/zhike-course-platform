@@ -7,6 +7,7 @@ import { EmptyState, Failure, Loading } from '../../../shared/ui/Feedback';
 import { ListToolbar, PageHeader, StatusTag } from '../../../shared/ui/Page';
 import { getCatalog, getQuestions, pageSize } from '../api';
 import QuestionEditor from '../components/QuestionEditor';
+import QuestionHistory from '../components/QuestionHistory';
 import QuestionPreview from '../components/QuestionPreview';
 import QuestionRevision from '../components/QuestionRevision';
 import QuestionRow from '../components/QuestionRow';
@@ -17,7 +18,7 @@ import './question-bank.css';
 
 type QuestionAction =
   | { kind: 'create' | 'rename' }
-  | { kind: 'preview' | 'revise'; id: string }
+  | { kind: 'preview' | 'revise' | 'history'; id: string }
   | { kind: 'status'; question: Summary };
 
 export default function QuestionBankPage() {
@@ -91,6 +92,7 @@ function QuestionBank({ userId, courseId }: { userId: string; courseId: string }
         {questions.data.items.map(item => <QuestionRow key={item.id} item={item}
           typeName={types.find(t => t.typeCode === item.typeCode)?.displayName ?? item.typeCode}
           preview={() => setAction({ kind: 'preview', id: item.id })}
+          history={() => setAction({ kind: 'history', id: item.id })}
           edit={readOnly ? undefined : () => setAction({ kind: 'revise', id: item.id })}
           changeStatus={readOnly ? undefined : () => setAction({ kind: 'status', question: item })}/>)}
         {questions.data.total > pageSize && <Pagination className="pagination" current={filters.page}
@@ -103,6 +105,7 @@ function QuestionBank({ userId, courseId }: { userId: string; courseId: string }
       saved={() => saved('题型名称已更新')}/>}
     {action?.kind === 'preview' && <QuestionPreview userId={userId} courseId={courseId} id={action.id} types={types}
       close={close}/>}
+    {action?.kind === 'history' && <QuestionHistory scope={{ userId, courseId, id: action.id }} types={types} close={close}/>}
     {action?.kind === 'revise' && <QuestionRevision userId={userId} courseId={courseId} id={action.id} types={types}
       close={close} saved={() => saved('试题新版本已保存')}/>}
     {action?.kind === 'status' && <QuestionStatusDialog courseId={courseId} question={action.question} close={close}
