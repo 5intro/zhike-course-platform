@@ -68,7 +68,7 @@ jobs:
           python -B -m unittest discover -s tools -p 'test_*.py'
           node --test tools/s1-smoke.test.mjs
           if test -d runner; then python -B -m unittest discover -s runner -p 'test_*.py'; fi
-      - name: 构建、验证 PostgreSQL 并启动应用冒烟
+      - name: 构建、验证 PostgreSQL V2 到 V3 升级并运行浏览器验收
         env:
           POSTGRES_SERVICE_ID: ${{ job.services.postgres.id }}
           DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports[5432] }}/course_platform
@@ -97,16 +97,80 @@ jobs:
             echo "预期得到一个可运行的后端 JAR" >&2
             exit 1
           fi
-          java -jar "${jars[0]}" >"$log" 2>&1 &
+          upgrade_db=course_platform_v3_upgrade
+          docker exec "$POSTGRES_SERVICE_ID" createdb -U postgres -O course_app "$upgrade_db"
+          export DB_URL="${DB_URL%/*}/$upgrade_db"
+          read_upgrade_db() {
+            docker exec -i "$POSTGRES_SERVICE_ID" psql -XAt -v ON_ERROR_STOP=1 -U postgres -d "$upgrade_db" "$@"
+          }
+          wait_for_app() {
+            for _ in {1..60}; do
+              if curl --silent --fail --max-time 2 http://127.0.0.1:18080/api/v1/health >/dev/null; then return; fi
+              if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            echo "PostgreSQL 升级验收的应用未就绪" >&2
+            tail -n 60 "$1" >&2
+            return 1
+          }
+          history_sql="SELECT string_agg(version, ',' ORDER BY installed_rank) FROM flyway_schema_history WHERE success AND version IS NOT NULL"
+          before_log="$RUNNER_TEMP/course-platform-v2.log"
+          java -jar "${jars[0]}" --spring.flyway.target=2 >"$before_log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          wait_for_app "$before_log"
+          [[ "$(read_upgrade_db -c "SELECT current_setting('server_version_num')::integer / 10000")" == 17 ]]
+          baseline_history="$(read_upgrade_db -c "$history_sql")"
+          [[ "$baseline_history" == 1,2 ]] || { echo "升级前期望仅有 V1、V2，实际为 $baseline_history" >&2; exit 1; }
+          # Preserve a V2 course-specific entry across the upgrade.
+          read_upgrade_db <<'SQL'
+          WITH fixture_course AS (
+            INSERT INTO course(code, term, title) VALUES ('CI-V2-UPGRADE', 'CI', 'CI V2 upgrade fixture') RETURNING id
+          )
+          INSERT INTO question_type_name(course_id, type_code, display_name)
+          SELECT id, 'SINGLE_CHOICE', 'CI V2 retained' FROM fixture_course;
+          SQL
+          kill "$server_pid"
+          wait "$server_pid" || true
+          java -jar "${jars[0]}" --spring.flyway.target=3 >"$log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          wait_for_app "$log"
+          upgraded_history="$(read_upgrade_db -c "$history_sql")"
+          [[ "$upgraded_history" == 1,2,3 ]] ||
+            { echo "升级后期望历史仅有 V1、V2、V3，实际为 $upgraded_history" >&2; exit 1; }
+          retained="$(read_upgrade_db -c "SELECT q.display_name FROM question_type_name q JOIN course c ON c.id = q.course_id WHERE c.code = 'CI-V2-UPGRADE' AND c.term = 'CI' AND q.type_code = 'SINGLE_CHOICE'")"
+          [[ "$retained" == 'CI V2 retained' ]] || { echo "V2 题库存量记录在升级后未保留" >&2; exit 1; }
+          echo "通过 PostgreSQL 17 V2→V3 升级及存量题库记录核验"
+          kill "$server_pid"
+          wait "$server_pid" || true
+          log="$RUNNER_TEMP/course-platform-graph.log"
+          java -jar "${jars[0]}" >"$log" 2>&1 &
+          server_pid=$!
+          wait_for_app "$log"
           npm --prefix web ci --no-audit --no-fund
           npm --prefix web run build
           npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.57.0
           "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
           web/node_modules/.bin/vite preview web --host 127.0.0.1 --port 4173 --strictPort >"$RUNNER_TEMP/course-web.log" 2>&1 &
           web_pid=$!
-          trap 'kill "$server_pid" "$web_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$server_pid" "$web_pid" 2>/dev/null || true; wait "$server_pid" "$web_pid" 2>/dev/null || true' EXIT
+          if ! node tests/e2e/question-bank.mjs "$RUNNER_TEMP/browser/node_modules/playwright/index.mjs"; then
+            tail -n 80 "$log" "$RUNNER_TEMP/course-web.log"
+            exit 1
+          fi
+          # The graph scenario archives its fixture; exam assertions use a fresh database and login budget.
+          kill "$server_pid"
+          wait "$server_pid" || true
+          exam_db=course_platform_exam_browser
+          docker exec "$POSTGRES_SERVICE_ID" createdb -U postgres -O course_app "$exam_db"
+          export DB_URL="${DB_URL%/*}/$exam_db"
+          log="$RUNNER_TEMP/course-platform-exam.log"
+          java -jar "${jars[0]}" >"$log" 2>&1 &
+          server_pid=$!
+          wait_for_app "$log"
+          exam_history="$(docker exec "$POSTGRES_SERVICE_ID" psql -XAt -v ON_ERROR_STOP=1 -U postgres -d "$exam_db" -c "$history_sql")"
+          echo "考试临时联调库已应用的迁移：$exam_history。上线另验 V1 至 V5 连续迁移。"
           if ! node tests/e2e/exam.mjs "$RUNNER_TEMP/browser/node_modules/playwright/index.mjs"; then
             tail -n 80 "$log" "$RUNNER_TEMP/course-web.log"
             exit 1

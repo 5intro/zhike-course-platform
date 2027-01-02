@@ -53,6 +53,15 @@ test('the question hub and direct course question URLs require a teacher who has
   assert.equal(sectionForPath('/questions-extra'), undefined);
 });
 
+test('the course graph keeps student access and requires initial password changes', () => {
+  const graph = '/courses/42/knowledge-graph';
+  for (const role of ['TEACHER', 'STUDENT']) {
+    assert.equal(redirectForAccess(graph, { role, mustChangePassword: true }), '/account');
+    assert.equal(redirectForAccess(graph, { role, mustChangePassword: false }), undefined);
+  }
+  assert.equal(redirectForAccess(graph, { role: 'ADMIN', mustChangePassword: false }), '/admin/users');
+});
+
 test('permission and visibility failures do not suggest blind retries', () => {
   const failure = status => failurePolicy(new ApiError(status, 'TEST', '测试'));
   for (const status of [401, 403, 404]) assert.equal(failure(status).retry, false);

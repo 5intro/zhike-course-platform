@@ -91,7 +91,7 @@ async function activeTeacher(origin, admin, loginName, password, checkPending) {
   return teacher;
 }
 
-export async function runSmoke(env) {
+export async function runSmoke(env, { checkBeforeStudentPasswordChange } = {}) {
   const origin = smokeOrigin(env);
   const adminPassword = env.S1_SMOKE_ADMIN_PASSWORD;
   requireResult(adminPassword, '缺少临时管理员密码 S1_SMOKE_ADMIN_PASSWORD');
@@ -155,6 +155,7 @@ export async function runSmoke(env) {
   requireResult((await student.request('/me')).mustChangePassword === true, '学生初次登录应要求改密');
   const blocked = await student.request(`/courses/${course.id}`, { status: 403 });
   requireResult(blocked === 'PASSWORD_CHANGE_REQUIRED', '学生未改密时应触发改密门禁');
+  await checkBeforeStudentPasswordChange?.(student, course.id);
   const newPassword = 'Reset-' + randomUUID();
   await student.request('/me/password', {
     method: 'POST', json: { oldPassword: initial.initialPassword, newPassword },
@@ -170,7 +171,8 @@ export async function runSmoke(env) {
   console.log('通过：学生初次改密、旧会话失效及课程可见性');
   return {
     courseId: course.id, className: classroom.name,
-    teacherLogin: 'teacher_' + suffix, teacherPassword, studentNo, studentPassword: newPassword,
+    teacherLogin: 'teacher_' + suffix, outsiderSession: otherTeacher,
+    teacherPassword, studentNo, studentPassword: newPassword,
   };
 }
 

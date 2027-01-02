@@ -3,7 +3,7 @@
   "info": {
     "title": "知课 · 教学平台接口合同",
     "version": "0.1.0",
-    "description": "身份、课程、班级、名单导入、教师题库与考试接口。JSON 中的实体 ID 为十进制字符串。"
+    "description": "身份、课程、班级、名单导入、教师题库、课程知识图谱与考试接口。JSON 中的实体 ID 为十进制字符串。"
   },
   "servers": [
     {
@@ -2008,6 +2008,861 @@
         }
       }
     },
+    "/courses/{id}/question-types": {
+      "get": {
+        "summary": "授课教师查询课程题型与只读状态",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/QuestionCatalog"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或字段错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行或 CSRF 校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在或无权访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/courses/{id}/question-types/{typeCode}": {
+      "patch": {
+        "summary": "修改本课程题型显示名，保留判分代码",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "typeCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/QuestionTypeCode"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  }
+                },
+                "required": [
+                  "displayName"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/QuestionTypeName"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或字段错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行或 CSRF 校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在或无权访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "归档课程只读或数据冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/questions": {
+      "get": {
+        "summary": "教师分页查询课程题库，按题型、难度、状态和题干关键词筛选，按编号倒序",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "courseId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "typeCode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/QuestionTypeCode"
+            }
+          },
+          {
+            "name": "difficulty",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/QuestionDifficulty"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/QuestionStatus"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 0,
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/QuestionPage"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或字段错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行或 CSRF 校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在或无权访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "授课教师创建试题及不可变首版",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/QuestionSummary"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或字段错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行或 CSRF 校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在或无权访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "归档课程只读或数据冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/questions/{id}": {
+      "get": {
+        "summary": "授课教师预览指定课程试题的当前版本和答案",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "courseId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/QuestionDetail"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或字段错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行或 CSRF 校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在或无权访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "授课教师添加不可变修订并切换当前版本，保留题型和状态",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionRevision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/QuestionSummary"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或字段错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行或 CSRF 校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在或无权访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "QUESTION_STATE_CHANGED 表示已读取版本或状态变化。归档或版本上限返回 CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/questions/{id}/status": {
+      "patch": {
+        "summary": "授课教师将草稿启用，将可用试题停用或重新启用已停用试题",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionChangeStatus"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/QuestionSummary"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数或字段错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "无权执行或 CSRF 校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在或无权访问",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "QUESTION_STATE_CHANGED 表示已读取版本或状态变化。非法转换或课程已归档返回 CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/courses/{id}/open": {
       "post": {
         "summary": "开放草稿课程；重复调用不重复发布",
@@ -3843,6 +4698,155 @@
               }
             }
           }
+        }
+      }
+    },
+    "/courses/{id}/knowledge-graph": {
+      "get": {
+        "summary": "读取课程知识图谱",
+        "description": "返回同一课程的一致快照，包含停用知识点及保留关系。归档课程遵循现有课程可见性。",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}}
+        ],
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeGraph"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/courses/{id}/knowledge-nodes/{nodeId}": {
+      "get": {
+        "summary": "读取同课程知识点详情",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}},
+          {"name": "nodeId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}}
+        ],
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeNode"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/knowledge-chapters": {
+      "post": {
+        "summary": "新增课程章节",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": {"type": "string"}, "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/KnowledgeChapterInput"}}}},
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeChapter"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "重复、版本或状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/knowledge-chapters/{chapterId}": {
+      "patch": {
+        "summary": "按版本更新同课程章节",
+        "description": "课程归属固定，旧编辑版本返回 409。",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "chapterId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}},
+          {"name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": {"type": "string"}, "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"allOf": [{"$ref": "#/components/schemas/KnowledgeChapterInput"}, {"required": ["version"]}]}}}},
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeChapter"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "重复、版本或状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/knowledge-nodes": {
+      "post": {
+        "summary": "新增课程知识点",
+        "description": "所属章节必须属于请求课程。",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": {"type": "string"}, "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/KnowledgeNodeInput"}}}},
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeNode"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "重复、版本或状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/knowledge-nodes/{nodeId}": {
+      "patch": {
+        "summary": "按版本更新同课程知识点",
+        "description": "课程归属固定。停用保留原关系及历史引用。旧编辑版本返回 409。",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "nodeId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}},
+          {"name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": {"type": "string"}, "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"allOf": [{"$ref": "#/components/schemas/KnowledgeNodeInput"}, {"required": ["version"]}]}}}},
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeNode"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "重复、版本或状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/knowledge-edges": {
+      "post": {
+        "summary": "新增先修或相关关系",
+        "description": "先修方向为起点先于终点。两个端点必须属于同一课程且均已启用。拒绝重复、自环及先修环路。",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": {"type": "string"}, "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/KnowledgeEdgeInput"}}}},
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeEdge"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "重复、版本或状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/knowledge-edges/{edgeId}": {
+      "delete": {
+        "summary": "删除同课程知识点关系",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "edgeId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}},
+          {"name": "courseId", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}},
+          {"name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": {"type": "string"}, "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"}
+        ],
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/Flags"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "重复、版本或状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -5993,861 +6997,6 @@
           }
         ]
       }
-    },
-    "/courses/{id}/question-types": {
-      "get": {
-        "summary": "授课教师查询课程题型与只读状态",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[1-9][0-9]{0,18}$"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/QuestionCatalog"
-                    },
-                    "requestId": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "参数或字段错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "会话失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "无权执行或 CSRF 校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "对象不存在或无权访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "服务暂不可用",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/courses/{id}/question-types/{typeCode}": {
-      "patch": {
-        "summary": "修改本课程题型显示名，保留判分代码",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[1-9][0-9]{0,18}$"
-            }
-          },
-          {
-            "name": "typeCode",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/QuestionTypeCode"
-            }
-          },
-          {
-            "name": "X-CSRF-TOKEN",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "displayName": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 40
-                  }
-                },
-                "required": [
-                  "displayName"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/QuestionTypeName"
-                    },
-                    "requestId": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "参数或字段错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "会话失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "无权执行或 CSRF 校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "对象不存在或无权访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "归档课程只读或数据冲突",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "服务暂不可用",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/questions": {
-      "get": {
-        "summary": "教师分页查询课程题库，按题型、难度、状态和题干关键词筛选，按编号倒序",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "courseId",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[1-9][0-9]{0,18}$"
-            }
-          },
-          {
-            "name": "typeCode",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/QuestionTypeCode"
-            }
-          },
-          {
-            "name": "difficulty",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/QuestionDifficulty"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/QuestionStatus"
-            }
-          },
-          {
-            "name": "q",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 0,
-              "maxLength": 120
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1
-            }
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/QuestionPage"
-                    },
-                    "requestId": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "参数或字段错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "会话失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "无权执行或 CSRF 校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "对象不存在或无权访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "服务暂不可用",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "summary": "授课教师创建试题及不可变首版",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "X-CSRF-TOKEN",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/QuestionCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/QuestionSummary"
-                    },
-                    "requestId": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "参数或字段错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "会话失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "无权执行或 CSRF 校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "对象不存在或无权访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "归档课程只读或数据冲突",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "服务暂不可用",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/questions/{id}": {
-      "get": {
-        "summary": "授课教师预览指定课程试题的当前版本和答案",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[1-9][0-9]{0,18}$"
-            }
-          },
-          {
-            "name": "courseId",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[1-9][0-9]{0,18}$"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/QuestionDetail"
-                    },
-                    "requestId": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "参数或字段错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "会话失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "无权执行或 CSRF 校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "对象不存在或无权访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "服务暂不可用",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "summary": "授课教师添加不可变修订并切换当前版本，保留题型和状态",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[1-9][0-9]{0,18}$"
-            }
-          },
-          {
-            "name": "X-CSRF-TOKEN",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/QuestionRevision"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/QuestionSummary"
-                    },
-                    "requestId": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "参数或字段错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "会话失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "无权执行或 CSRF 校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "对象不存在或无权访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "QUESTION_STATE_CHANGED 表示已读取版本或状态变化。归档或版本上限返回 CONFLICT",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "服务暂不可用",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/questions/{id}/status": {
-      "patch": {
-        "summary": "授课教师将草稿启用，将可用试题停用或重新启用已停用试题",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[1-9][0-9]{0,18}$"
-            }
-          },
-          {
-            "name": "X-CSRF-TOKEN",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/QuestionChangeStatus"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "成功",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/QuestionSummary"
-                    },
-                    "requestId": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "参数或字段错误",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "会话失效",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "无权执行或 CSRF 校验失败",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "对象不存在或无权访问",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "QUESTION_STATE_CHANGED 表示已读取版本或状态变化。非法转换或课程已归档返回 CONFLICT",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "服务暂不可用",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
@@ -7282,6 +7431,576 @@
         "type": "object",
         "additionalProperties": true
       },
+      "QuestionTypeCode": {
+        "type": "string",
+        "enum": [
+          "SINGLE_CHOICE",
+          "MULTI_CHOICE",
+          "TRUE_FALSE",
+          "SHORT_ANSWER"
+        ]
+      },
+      "QuestionDifficulty": {
+        "type": "string",
+        "enum": [
+          "EASY",
+          "MEDIUM",
+          "HARD"
+        ]
+      },
+      "QuestionTypeName": {
+        "type": "object",
+        "properties": {
+          "typeCode": {
+            "$ref": "#/components/schemas/QuestionTypeCode"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "typeCode",
+          "displayName"
+        ],
+        "additionalProperties": false
+      },
+      "QuestionCatalog": {
+        "type": "object",
+        "properties": {
+          "courseTitle": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionTypeName"
+            }
+          }
+        },
+        "required": [
+          "courseTitle",
+          "readOnly",
+          "types"
+        ],
+        "additionalProperties": false
+      },
+      "QuestionOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "QuestionStatus": {
+        "type": "string",
+        "enum": [
+          "DRAFT",
+          "AVAILABLE",
+          "DISABLED"
+        ]
+      },
+      "QuestionContentInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "courseId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              "typeCode": {
+                "const": "SINGLE_CHOICE"
+              },
+              "difficulty": {
+                "$ref": "#/components/schemas/QuestionDifficulty"
+              },
+              "stem": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/QuestionOption"
+                },
+                "minItems": 2,
+                "maxItems": 26
+              },
+              "answer": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "minItems": 1,
+                "maxItems": 1
+              },
+              "explanation": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 4000
+              }
+            },
+            "required": [
+              "courseId",
+              "typeCode",
+              "difficulty",
+              "stem",
+              "options",
+              "answer"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "courseId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              "typeCode": {
+                "const": "MULTI_CHOICE"
+              },
+              "difficulty": {
+                "$ref": "#/components/schemas/QuestionDifficulty"
+              },
+              "stem": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/QuestionOption"
+                },
+                "minItems": 2,
+                "maxItems": 26
+              },
+              "answer": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "minItems": 1,
+                "description": "保留首次出现的有效选项编号，去除重复编号。"
+              },
+              "explanation": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 4000
+              }
+            },
+            "required": [
+              "courseId",
+              "typeCode",
+              "difficulty",
+              "stem",
+              "options",
+              "answer"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "courseId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              "typeCode": {
+                "const": "TRUE_FALSE"
+              },
+              "difficulty": {
+                "$ref": "#/components/schemas/QuestionDifficulty"
+              },
+              "stem": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "answer": {
+                "type": "boolean"
+              },
+              "explanation": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 4000
+              }
+            },
+            "required": [
+              "courseId",
+              "typeCode",
+              "difficulty",
+              "stem",
+              "answer"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "courseId": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              "typeCode": {
+                "const": "SHORT_ANSWER"
+              },
+              "difficulty": {
+                "$ref": "#/components/schemas/QuestionDifficulty"
+              },
+              "stem": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "answer": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "explanation": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 4000
+              }
+            },
+            "required": [
+              "courseId",
+              "typeCode",
+              "difficulty",
+              "stem",
+              "answer"
+            ]
+          }
+        ]
+      },
+      "QuestionCreate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/QuestionContentInput"
+          }
+        ],
+        "unevaluatedProperties": false
+      },
+      "QuestionRevision": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/QuestionContentInput"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "expectedVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "expectedStatus": {
+                "$ref": "#/components/schemas/QuestionStatus"
+              }
+            },
+            "required": [
+              "expectedVersion",
+              "expectedStatus"
+            ]
+          }
+        ],
+        "unevaluatedProperties": false
+      },
+      "QuestionChangeStatus": {
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expectedStatus": {
+            "$ref": "#/components/schemas/QuestionStatus"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "DISABLED"
+            ]
+          }
+        },
+        "required": [
+          "courseId",
+          "expectedVersion",
+          "expectedStatus",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "QuestionSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "typeCode": {
+            "$ref": "#/components/schemas/QuestionTypeCode"
+          },
+          "difficulty": {
+            "$ref": "#/components/schemas/QuestionDifficulty"
+          },
+          "stem": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "$ref": "#/components/schemas/QuestionStatus"
+          }
+        },
+        "required": [
+          "id",
+          "typeCode",
+          "difficulty",
+          "stem",
+          "version",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "QuestionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionSummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "additionalProperties": false
+      },
+      "QuestionDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "typeCode": {
+            "$ref": "#/components/schemas/QuestionTypeCode"
+          },
+          "difficulty": {
+            "$ref": "#/components/schemas/QuestionDifficulty"
+          },
+          "stem": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 4000
+          },
+          "content": {
+            "type": "object"
+          },
+          "status": {
+            "$ref": "#/components/schemas/QuestionStatus"
+          }
+        },
+        "required": [
+          "id",
+          "typeCode",
+          "difficulty",
+          "stem",
+          "version",
+          "status",
+          "explanation",
+          "content"
+        ],
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "typeCode": {
+                "const": "SINGLE_CHOICE"
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/QuestionOption"
+                    },
+                    "minItems": 2,
+                    "maxItems": 26
+                  },
+                  "answer": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    },
+                    "minItems": 1,
+                    "maxItems": 1
+                  }
+                },
+                "required": [
+                  "options",
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "typeCode",
+              "content"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "typeCode": {
+                "const": "MULTI_CHOICE"
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/QuestionOption"
+                    },
+                    "minItems": 2,
+                    "maxItems": 26
+                  },
+                  "answer": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    },
+                    "minItems": 1,
+                    "description": "保留首次出现的有效选项编号，去除重复编号。"
+                  }
+                },
+                "required": [
+                  "options",
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "typeCode",
+              "content"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "typeCode": {
+                "const": "TRUE_FALSE"
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "typeCode",
+              "content"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "typeCode": {
+                "const": "SHORT_ANSWER"
+              },
+              "content": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "typeCode",
+              "content"
+            ]
+          }
+        ]
+      },
       "CoursePage": {
         "type": "object",
         "properties": {
@@ -7389,6 +8108,91 @@
           "pageSize"
         ],
         "additionalProperties": false
+      },
+      "KnowledgeChapter": {
+        "type": "object",
+        "required": ["id", "name", "sortOrder", "version"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "name": {"type": "string", "minLength": 1, "maxLength": 120},
+          "sortOrder": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+          "version": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+        }
+      },
+      "KnowledgeNode": {
+        "type": "object",
+        "required": ["id", "chapterId", "name", "description", "status", "version"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "chapterId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "name": {"type": "string", "minLength": 1, "maxLength": 120},
+          "description": {"type": "string", "maxLength": 2000},
+          "status": {"type": "string", "enum": ["ACTIVE", "INACTIVE"]},
+          "version": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+        }
+      },
+      "KnowledgeEdge": {
+        "type": "object",
+        "required": ["id", "sourceId", "targetId", "kind"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "sourceId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "targetId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "kind": {"type": "string", "enum": ["PREREQUISITE", "RELATED"]}
+        }
+      },
+      "KnowledgeGraph": {
+        "type": "object",
+        "required": ["courseId", "courseStatus", "viewer", "chapters", "nodes", "edges"],
+        "properties": {
+          "courseId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "courseStatus": {"type": "string", "enum": ["DRAFT", "OPEN", "ARCHIVED"]},
+          "viewer": {
+            "type": "object",
+            "description": "本次图谱请求实际获得访问授权的登录身份",
+            "required": ["id", "role"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+              "role": {"type": "string", "enum": ["TEACHER", "STUDENT"]}
+            }
+          },
+          "chapters": {"type": "array", "items": {"$ref": "#/components/schemas/KnowledgeChapter"}},
+          "nodes": {"type": "array", "items": {"$ref": "#/components/schemas/KnowledgeNode"}},
+          "edges": {"type": "array", "items": {"$ref": "#/components/schemas/KnowledgeEdge"}}
+        }
+      },
+      "KnowledgeChapterInput": {
+        "type": "object",
+        "required": ["courseId", "name", "sortOrder"],
+        "properties": {
+          "courseId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "name": {"type": "string", "minLength": 1, "maxLength": 120},
+          "sortOrder": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+          "version": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+        }
+      },
+      "KnowledgeNodeInput": {
+        "type": "object",
+        "required": ["courseId", "chapterId", "name", "description", "status"],
+        "properties": {
+          "courseId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "chapterId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "name": {"type": "string", "minLength": 1, "maxLength": 120},
+          "description": {"type": "string", "maxLength": 2000},
+          "status": {"type": "string", "enum": ["ACTIVE", "INACTIVE"]},
+          "version": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+        }
+      },
+      "KnowledgeEdgeInput": {
+        "type": "object",
+        "required": ["courseId", "sourceId", "targetId", "kind"],
+        "properties": {
+          "courseId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "sourceId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "targetId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "kind": {"type": "string", "enum": ["PREREQUISITE", "RELATED"]}
+        }
       },
       "ExamAnswerValue": {
         "type": "object",
@@ -8305,576 +9109,6 @@
           "pageSize"
         ],
         "additionalProperties": false
-      },
-      "QuestionTypeCode": {
-        "type": "string",
-        "enum": [
-          "SINGLE_CHOICE",
-          "MULTI_CHOICE",
-          "TRUE_FALSE",
-          "SHORT_ANSWER"
-        ]
-      },
-      "QuestionDifficulty": {
-        "type": "string",
-        "enum": [
-          "EASY",
-          "MEDIUM",
-          "HARD"
-        ]
-      },
-      "QuestionTypeName": {
-        "type": "object",
-        "properties": {
-          "typeCode": {
-            "$ref": "#/components/schemas/QuestionTypeCode"
-          },
-          "displayName": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 40
-          }
-        },
-        "required": [
-          "typeCode",
-          "displayName"
-        ],
-        "additionalProperties": false
-      },
-      "QuestionCatalog": {
-        "type": "object",
-        "properties": {
-          "courseTitle": {
-            "type": "string"
-          },
-          "readOnly": {
-            "type": "boolean"
-          },
-          "types": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QuestionTypeName"
-            }
-          }
-        },
-        "required": [
-          "courseTitle",
-          "readOnly",
-          "types"
-        ],
-        "additionalProperties": false
-      },
-      "QuestionOption": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 32
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "id",
-          "text"
-        ],
-        "additionalProperties": false
-      },
-      "QuestionStatus": {
-        "type": "string",
-        "enum": [
-          "DRAFT",
-          "AVAILABLE",
-          "DISABLED"
-        ]
-      },
-      "QuestionContentInput": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "courseId": {
-                "type": "string",
-                "pattern": "^[1-9][0-9]{0,18}$"
-              },
-              "typeCode": {
-                "const": "SINGLE_CHOICE"
-              },
-              "difficulty": {
-                "$ref": "#/components/schemas/QuestionDifficulty"
-              },
-              "stem": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4000
-              },
-              "options": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/QuestionOption"
-                },
-                "minItems": 2,
-                "maxItems": 26
-              },
-              "answer": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 32
-                },
-                "minItems": 1,
-                "maxItems": 1
-              },
-              "explanation": {
-                "type": "string",
-                "minLength": 0,
-                "maxLength": 4000
-              }
-            },
-            "required": [
-              "courseId",
-              "typeCode",
-              "difficulty",
-              "stem",
-              "options",
-              "answer"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "courseId": {
-                "type": "string",
-                "pattern": "^[1-9][0-9]{0,18}$"
-              },
-              "typeCode": {
-                "const": "MULTI_CHOICE"
-              },
-              "difficulty": {
-                "$ref": "#/components/schemas/QuestionDifficulty"
-              },
-              "stem": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4000
-              },
-              "options": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/QuestionOption"
-                },
-                "minItems": 2,
-                "maxItems": 26
-              },
-              "answer": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 32
-                },
-                "minItems": 1,
-                "description": "保留首次出现的有效选项编号，去除重复编号。"
-              },
-              "explanation": {
-                "type": "string",
-                "minLength": 0,
-                "maxLength": 4000
-              }
-            },
-            "required": [
-              "courseId",
-              "typeCode",
-              "difficulty",
-              "stem",
-              "options",
-              "answer"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "courseId": {
-                "type": "string",
-                "pattern": "^[1-9][0-9]{0,18}$"
-              },
-              "typeCode": {
-                "const": "TRUE_FALSE"
-              },
-              "difficulty": {
-                "$ref": "#/components/schemas/QuestionDifficulty"
-              },
-              "stem": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4000
-              },
-              "answer": {
-                "type": "boolean"
-              },
-              "explanation": {
-                "type": "string",
-                "minLength": 0,
-                "maxLength": 4000
-              }
-            },
-            "required": [
-              "courseId",
-              "typeCode",
-              "difficulty",
-              "stem",
-              "answer"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "courseId": {
-                "type": "string",
-                "pattern": "^[1-9][0-9]{0,18}$"
-              },
-              "typeCode": {
-                "const": "SHORT_ANSWER"
-              },
-              "difficulty": {
-                "$ref": "#/components/schemas/QuestionDifficulty"
-              },
-              "stem": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4000
-              },
-              "answer": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4000
-              },
-              "explanation": {
-                "type": "string",
-                "minLength": 0,
-                "maxLength": 4000
-              }
-            },
-            "required": [
-              "courseId",
-              "typeCode",
-              "difficulty",
-              "stem",
-              "answer"
-            ]
-          }
-        ]
-      },
-      "QuestionCreate": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/QuestionContentInput"
-          }
-        ],
-        "unevaluatedProperties": false
-      },
-      "QuestionRevision": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/QuestionContentInput"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "expectedVersion": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 2147483647
-              },
-              "expectedStatus": {
-                "$ref": "#/components/schemas/QuestionStatus"
-              }
-            },
-            "required": [
-              "expectedVersion",
-              "expectedStatus"
-            ]
-          }
-        ],
-        "unevaluatedProperties": false
-      },
-      "QuestionChangeStatus": {
-        "type": "object",
-        "properties": {
-          "courseId": {
-            "type": "string",
-            "pattern": "^[1-9][0-9]{0,18}$"
-          },
-          "expectedVersion": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2147483647
-          },
-          "expectedStatus": {
-            "$ref": "#/components/schemas/QuestionStatus"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "AVAILABLE",
-              "DISABLED"
-            ]
-          }
-        },
-        "required": [
-          "courseId",
-          "expectedVersion",
-          "expectedStatus",
-          "status"
-        ],
-        "additionalProperties": false
-      },
-      "QuestionSummary": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[1-9][0-9]{0,18}$"
-          },
-          "typeCode": {
-            "$ref": "#/components/schemas/QuestionTypeCode"
-          },
-          "difficulty": {
-            "$ref": "#/components/schemas/QuestionDifficulty"
-          },
-          "stem": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4000
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "status": {
-            "$ref": "#/components/schemas/QuestionStatus"
-          }
-        },
-        "required": [
-          "id",
-          "typeCode",
-          "difficulty",
-          "stem",
-          "version",
-          "status"
-        ],
-        "additionalProperties": false
-      },
-      "QuestionPage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QuestionSummary"
-            }
-          },
-          "total": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "page": {
-            "type": "integer"
-          },
-          "pageSize": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ],
-        "additionalProperties": false
-      },
-      "QuestionDetail": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[1-9][0-9]{0,18}$"
-          },
-          "typeCode": {
-            "$ref": "#/components/schemas/QuestionTypeCode"
-          },
-          "difficulty": {
-            "$ref": "#/components/schemas/QuestionDifficulty"
-          },
-          "stem": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4000
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "explanation": {
-            "type": "string",
-            "minLength": 0,
-            "maxLength": 4000
-          },
-          "content": {
-            "type": "object"
-          },
-          "status": {
-            "$ref": "#/components/schemas/QuestionStatus"
-          }
-        },
-        "required": [
-          "id",
-          "typeCode",
-          "difficulty",
-          "stem",
-          "version",
-          "status",
-          "explanation",
-          "content"
-        ],
-        "additionalProperties": false,
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "typeCode": {
-                "const": "SINGLE_CHOICE"
-              },
-              "content": {
-                "type": "object",
-                "properties": {
-                  "options": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/QuestionOption"
-                    },
-                    "minItems": 2,
-                    "maxItems": 26
-                  },
-                  "answer": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 32
-                    },
-                    "minItems": 1,
-                    "maxItems": 1
-                  }
-                },
-                "required": [
-                  "options",
-                  "answer"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "typeCode",
-              "content"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "typeCode": {
-                "const": "MULTI_CHOICE"
-              },
-              "content": {
-                "type": "object",
-                "properties": {
-                  "options": {
-                    "type": "array",
-                    "items": {
-                      "$ref": "#/components/schemas/QuestionOption"
-                    },
-                    "minItems": 2,
-                    "maxItems": 26
-                  },
-                  "answer": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 32
-                    },
-                    "minItems": 1,
-                    "description": "保留首次出现的有效选项编号，去除重复编号。"
-                  }
-                },
-                "required": [
-                  "options",
-                  "answer"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "typeCode",
-              "content"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "typeCode": {
-                "const": "TRUE_FALSE"
-              },
-              "content": {
-                "type": "object",
-                "properties": {
-                  "answer": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "answer"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "typeCode",
-              "content"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "typeCode": {
-                "const": "SHORT_ANSWER"
-              },
-              "content": {
-                "type": "object",
-                "properties": {
-                  "answer": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 4000
-                  }
-                },
-                "required": [
-                  "answer"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "typeCode",
-              "content"
-            ]
-          }
-        ]
       }
     }
   }

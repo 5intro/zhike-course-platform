@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { runSmoke } from '../../tools/s1-smoke.mjs';
+import { checkGraphPasswordGate, verifyKnowledgeGraph } from './knowledge-graph.mjs';
 
 const preview = new URL(process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173');
 assert(preview.origin === 'http://127.0.0.1:4173' && preview.pathname === '/' &&
@@ -68,7 +69,7 @@ export async function manageQuestion(page, fixture) {
 
 async function main() {
   assert(process.argv[2], '传入 CI 中 Playwright 的位置');
-  const fixture = await runSmoke(process.env);
+  const fixture = await runSmoke(process.env, { checkBeforeStudentPasswordChange: checkGraphPasswordGate });
   const { chromium } = await import(pathToFileURL(process.argv[2]));
   const browser = await chromium.launch();
   try {
@@ -81,6 +82,7 @@ async function main() {
     const response = await student.request.get(`${preview.origin}/api/v1/questions?courseId=${fixture.courseId}`);
     assert([403, 404].includes(response.status()), '学生不可读取题库和参考答案');
     console.log('通过：真实题库创建判断题、启用、修订、停用、刷新及学生权限隔离');
+    await verifyKnowledgeGraph(teacher, student, fixture, preview.origin);
   } finally {
     await browser.close();
   }
