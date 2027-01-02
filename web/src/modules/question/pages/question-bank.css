@@ -65,6 +65,24 @@
   min-width: 0;
 }
 
+.question-history-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.question-history-back,
+.question-history-pagination {
+  margin-bottom: 16px;
+}
+
+.question-history-pagination {
+  margin-top: 16px;
+}
+
 @media (max-width: 680px) {
   .question-row .ant-card-body {
     align-items: stretch;

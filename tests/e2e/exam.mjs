@@ -109,6 +109,8 @@ async function main() {
     student.setDefaultTimeout(12_000);
     await manageQuestion(teacher, fixture);
     console.log('通过：同一教师会话完成题库启停与修订');
+    await teacher.keyboard.press('Escape');
+    await teacher.getByRole('dialog', { name: '历史版本', exact: true }).waitFor({ state: 'hidden' });
     await teacher.getByRole('navigation', { name: '教学空间' })
       .getByRole('link', { name: '考试', exact: true }).click();
     await teacher.waitForURL(preview.origin + '/exams');

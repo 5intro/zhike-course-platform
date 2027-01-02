@@ -15,6 +15,64 @@ async function login(page, username, password) {
   await page.getByRole('heading', { name: /^我的课程/ }).waitFor();
 }
 
+async function verifyRetryFocus(page, trigger, dialog, path, title) {
+  // Fail only the first read. Hold the real retry until its loading UI is visible.
+  const verified = Promise.withResolvers();
+  let attempts = 0;
+  const intercept = async route => {
+    if (++attempts === 1) {
+      await route.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: '暂时不可用' } });
+      return;
+    }
+    let failure;
+    try {
+      await dialog.locator('.page-loading').waitFor({ timeout: 4000 });
+      assert.equal(await dialog.getByText(title, { exact: true }).evaluate(el =>
+        el === document.activeElement), true, '加载期间焦点应留在抽屉标题');
+    } catch (error) {
+      failure = error;
+    }
+    try {
+      await route.continue();
+      verified.resolve(failure);
+    } catch (error) {
+      verified.resolve(failure ?? error);
+    }
+  };
+  await page.route(path, intercept, { times: 2 });
+  await trigger.click();
+  const retry = dialog.getByRole('button', { name: /^重\s*试$/ });
+  await retry.waitFor();
+  await retry.focus();
+  await Promise.all([page.waitForRequest(path), page.keyboard.press('Enter')]);
+  const failure = await verified.promise;
+  if (failure) throw failure;
+  console.log('通过：键盘重试焦点保留在', title);
+}
+
+async function verifyQuestionHistory(page, currentQuestion, firstStem, secondStem) {
+  const history = page.getByRole('dialog', { name: '历史版本', exact: true });
+  await verifyRetryFocus(page, currentQuestion.getByRole('button', { name: '历史版本', exact: true }),
+    history, /\/api\/v1\/questions\/\d+\/versions\?/, '历史版本');
+  const firstVersion = history.getByRole('button', { name: '预览历史第 1 版', exact: true });
+  await firstVersion.waitFor();
+  assert.deepEqual(await history.locator('.question-history-row strong').allTextContents(), ['第 1 版']);
+  const oldVersion = page.getByRole('dialog', { name: '第 1 版 · 历史只读预览', exact: true });
+  await page.keyboard.press('Tab');
+  assert.equal(await firstVersion.evaluate(el => el === document.activeElement), true);
+  await verifyRetryFocus(page, firstVersion, oldVersion, /\/api\/v1\/questions\/\d+\/versions\/1\?/,
+    '第 1 版 · 历史只读预览');
+  await oldVersion.getByText(firstStem, { exact: true }).waitFor();
+  await oldVersion.getByText('错误', { exact: true }).waitFor();
+  assert.equal(await oldVersion.getByText(secondStem, { exact: true }).count(), 0);
+  assert.equal(await oldVersion.getByText('正确', { exact: true }).count(), 0);
+  assert.equal(await oldVersion.getByRole('textbox').count(), 0);
+  assert.equal(await oldVersion.getByRole('radio').count(), 0);
+  assert.equal(await oldVersion.getByRole('button', { name: /保存|编辑/ }).count(), 0);
+  await oldVersion.getByRole('button', { name: '返回历史版本', exact: true }).click();
+  await firstVersion.waitFor();
+}
+
 export async function manageQuestion(page, fixture) {
   await login(page, fixture.teacherLogin, fixture.teacherPassword);
   const bankPath = `/courses/${fixture.courseId}/questions`;
@@ -65,6 +123,23 @@ export async function manageQuestion(page, fixture) {
   const { data } = await response.json();
   assert.equal(data.total, 1);
   assert.equal(data.items[0].version, 2);
+  await verifyQuestionHistory(page, question(secondStem), firstStem, secondStem);
+  return data.items[0].id;
+}
+
+async function verifyHistoryDenials(student, fixture, questionId) {
+  const versions = `/questions/${questionId}/versions`;
+  for (const path of [versions, `${versions}/1`]) {
+    const endpoint = `${path}?courseId=${fixture.courseId}`;
+    const response = await student.request.get(`${preview.origin}/api/v1${endpoint}`);
+    assert.equal(response.status(), 404, '本课学生不可读取试题历史');
+    const { code, data } = await response.json();
+    assert.equal(code, 'NOT_FOUND');
+    assert.equal(data, undefined);
+
+    const outsiderDenial = await fixture.outsiderSession.request(endpoint, { status: 404 });
+    assert.equal(outsiderDenial, 'NOT_FOUND', '非本课教师不可读取试题历史');
+  }
 }
 
 async function main() {
@@ -75,13 +150,15 @@ async function main() {
   try {
     const teacher = await browser.newPage();
     teacher.setDefaultTimeout(12_000);
-    await manageQuestion(teacher, fixture);
+    const questionId = await manageQuestion(teacher, fixture);
     const student = await browser.newPage({ viewport: { width: 390, height: 844 } });
     student.setDefaultTimeout(12_000);
     await login(student, fixture.studentNo, fixture.studentPassword);
     const response = await student.request.get(`${preview.origin}/api/v1/questions?courseId=${fixture.courseId}`);
     assert([403, 404].includes(response.status()), '学生不可读取题库和参考答案');
     console.log('通过：真实题库创建判断题、启用、修订、停用、刷新及学生权限隔离');
+    await verifyHistoryDenials(student, fixture, questionId);
+    console.log('通过：历史列表与只读旧答案，以及本课学生和非本课教师的历史接口权限');
     await verifyKnowledgeGraph(teacher, student, fixture, preview.origin);
   } finally {
     await browser.close();
