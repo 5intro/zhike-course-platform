@@ -1,3 +1,4 @@
+import { termLabel } from '../../../shared/academicOptions';
 import { useState } from 'react';
 import { PageHeader, ListToolbar, StatusTag } from '../../../shared/ui/Page';
 import { App, Button, Pagination } from 'antd';
@@ -23,7 +24,7 @@ export default function CoursesPage() {
     <ListToolbar title={search ? '搜索结果' : '全部课程'} searchLabel="搜索课程" placeholder="按课程名称搜索"
       onSearch={value => { setSearch(value); setPage(1); }}/>
     {courses.isPending ? <Loading/> : courses.isError ? <Failure error={courses.error} retry={() => courses.refetch()}/> : courses.data.items.length === 0 ? <EmptyState description={search ? '没有找到匹配的课程' : '暂时没有课程，教师开放并完成选课后将在这里显示'}/> : <>
-      <div className="course-grid">{courses.data.items.map((c, i) => <Link to={`/courses/${c.id}`} className={`course-card accent-${i % 3}`} key={c.id}><div className="course-cover"><span className="course-code">{c.code}</span><StatusTag {...courseStatus[c.status]}/><span className="cover-symbol">{c.title.slice(0, 1)}</span></div><div className="course-card-body"><span className="muted small">{c.term}</span><h3>{c.title}</h3><p>{c.intro || '教学大纲与课程信息，进入课程查看。'}</p><div className="course-card-footer"><span>{c.teacherNames}</span><span>进入课程 <ArrowRightOutlined/></span></div></div></Link>)}</div>
+      <div className="course-grid">{courses.data.items.map((c, i) => <Link to={`/courses/${c.id}`} className={`course-card accent-${i % 3}`} key={c.id}><div className="course-cover"><span className="course-code">{c.code}</span><StatusTag {...courseStatus[c.status]}/><span className="cover-symbol">{c.title.slice(0, 1)}</span></div><div className="course-card-body"><span className="muted small">{termLabel(c.term)}</span><h3>{c.title}</h3><p>{c.intro || '教学大纲与课程信息，进入课程查看。'}</p><div className="course-card-footer"><span>{c.teacherNames}</span><span>进入课程 <ArrowRightOutlined/></span></div></div></Link>)}</div>
       <Pagination className="pagination" current={page} pageSize={12} total={courses.data.total} onChange={setPage} showSizeChanger={false}/>
     </>}
     <CourseEditor open={open} saving={create.isPending} close={() => setOpen(false)} save={value => create.mutate(value)}/>

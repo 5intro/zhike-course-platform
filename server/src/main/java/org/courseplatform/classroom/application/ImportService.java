@@ -19,7 +19,7 @@ import java.util.concurrent.Semaphore;
 public class ImportService {
     public record InitialCredential(String studentNo,String displayName,String initialPassword) {}
     public record Preview(String id,String status,String courseId,String classId,List<ImportMapper.Row> rows,boolean canConfirm) {}
-    public record Result(String id,int total,int createdAccounts,boolean replayed,List<InitialCredential> initialCredentials) {}
+    public record Result(String id,int total,int createdAccounts,int skipped,boolean replayed,List<InitialCredential> initialCredentials) {}
     private final ImportMapper imports;private final ClassroomMapper classes;private final ClassroomService classroom;
     private final CoursePort courses;private final IdentityPort identities;private final RosterFileReader reader;private final AuditLog audit;
     private final TransactionTemplate transaction;private final Clock clock;private final Semaphore confirmation=new Semaphore(1);
@@ -72,7 +72,7 @@ public class ImportService {
             if(rows.isEmpty() || rows.stream().anyMatch(r -> !r.error().isEmpty())) throw ApiException.invalid("预检存在错误，请修正后重新上传");
             // BCrypt is performed before opening the write transaction; plaintext credentials are never stored or logged.
             Map<String,IdentityPort.PreparedStudent> prepared=new HashMap<>();
-            for(var row:rows) if(identities.findStudent(row.studentNo())==null) prepared.put(row.studentNo(),identities.prepareStudent(row.studentNo(),row.displayName()));
+            for(var row:rows) if(!row.duplicate() && identities.findStudent(row.studentNo())==null) prepared.put(row.studentNo(),identities.prepareStudent(row.studentNo(),row.displayName()));
             return transaction.execute(status -> commit(id,key,prepared));
         } finally { confirmation.release(); }
     }
@@ -80,7 +80,9 @@ public class ImportService {
         var job=owned(id,true);if(job.status().equals("CONFIRMED")) return replay(id);
         if(!job.expiresAt().toInstant().isAfter(clock.instant())) throw ApiException.conflict("预检已过期，请重新上传");
         writable(job.courseId(),job.classId());var rows=imports.rows(id);List<InitialCredential> credentials=new ArrayList<>();
+        // rows() rechecks both active links under the course and class locks.
         for(var row:rows) {
+            if (row.duplicate()) continue;
             var student=identities.findStudent(row.studentNo());boolean created=false;
             if(student==null) {
                 var value=prepared.get(row.studentNo());if(value==null) throw ApiException.conflict("身份数据已变化，请重新预检");
@@ -89,8 +91,9 @@ public class ImportService {
             } else if(!student.name().equals(row.displayName())) throw ApiException.conflict("已有学生身份发生变化，请重新预检");
             classes.add(job.classId(),student.id());classes.enroll(job.courseId(),student.id());imports.result(id,row.rowNo(),student.id(),created);
         }
-        imports.confirm(id,key);audit.record(CurrentUser.get().id(),"ROSTER_CONFIRMED","IMPORT",Long.toString(id),"确认人数 " + rows.size());
-        return new Result(Long.toString(id),rows.size(),credentials.size(),false,credentials);
+        int skipped = (int) rows.stream().filter(ImportMapper.Row::duplicate).count();
+        imports.confirm(id,key);audit.record(CurrentUser.get().id(),"ROSTER_CONFIRMED","IMPORT",Long.toString(id),"处理 " + (rows.size()-skipped) + "，排除重复 " + skipped);
+        return new Result(Long.toString(id),rows.size(),credentials.size(),skipped,false,credentials);
     }
-    private Result replay(long id) { var rows=imports.rows(id);return new Result(Long.toString(id),rows.size(),(int)rows.stream().filter(ImportMapper.Row::createdAccount).count(),true,List.of()); }
+    private Result replay(long id) { var rows=imports.rows(id);return new Result(Long.toString(id),rows.size(),(int)rows.stream().filter(ImportMapper.Row::createdAccount).count(),(int)rows.stream().filter(ImportMapper.Row::duplicate).count(),true,List.of()); }
 }

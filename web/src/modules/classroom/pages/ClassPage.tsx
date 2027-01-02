@@ -1,3 +1,4 @@
+import { termLabel } from '../../../shared/academicOptions';
 import { useState } from 'react';
 import { PageHeader } from '../../../shared/ui/Page';
 import { App, Button, Card, Descriptions, Form, Input, Popconfirm, Space, Table, Tag } from 'antd';
@@ -25,7 +26,7 @@ export default function ClassPage() {
     <PageHeader eyebrow="CLASSROOM" title={c.name} description={`${c.grade} 级 · ${c.major}`}
       actions={<Button type="primary" onClick={() => navigate(`/student-imports?classId=${id}`)}>导入学生名单</Button>}/>
     <Card className="section-gap"><Descriptions items={[{ key: 'teacher', label: '班主任', children: c.headTeacherName }, { key: 'count', label: '学生人数', children: `${c.studentCount} 人` }, { key: 'date', label: '成立日期', children: c.foundedOn }]}/></Card>
-    <Card className="section-gap" title="关联课程" loading={courses.isPending}>{courses.isError ? <Failure error={courses.error} retry={() => courses.refetch()}/> : courses.data?.length ? <Space wrap>{courses.data.map(course => <Link key={course.id} to={`/courses/${course.id}`}><Tag>{course.title} · {course.term}</Tag></Link>)}</Space> : <span className="muted">尚未关联课程，请到课程详情中关联这个班级。</span>}</Card>
+    <Card className="section-gap" title="关联课程" loading={courses.isPending}>{courses.isError ? <Failure error={courses.error} retry={() => courses.refetch()}/> : courses.data?.length ? <Space wrap>{courses.data.map(course => <Link key={course.id} to={`/courses/${course.id}`}><Tag>{course.title} · {termLabel(course.term)}</Tag></Link>)}</Space> : <span className="muted">尚未关联课程，请到课程详情中关联这个班级。</span>}</Card>
     <Card title="学生名单" extra={<span className="muted">按学号添加已有学生</span>}><Form form={form} layout="inline" className="section-gap" onFinish={v => add.mutate(v)}><Form.Item name="studentNo" rules={[{ required: true, pattern: /^[A-Za-z0-9_-]{1,40}$/, message: '请输入完整学号' }]}><Input aria-label="学生学号" placeholder="输入学号，保留前导零"/></Form.Item><Button htmlType="submit" loading={add.isPending}>添加已有学生</Button></Form>
       {members.isError ? <Failure error={members.error} retry={() => members.refetch()}/> : <Table rowKey="id" loading={members.isPending} dataSource={members.data?.items ?? []} columns={[
         { title: '学号', dataIndex: 'studentNo' }, { title: '姓名', dataIndex: 'displayName' }, { title: '账号状态', dataIndex: 'status', render: (s: string) => s === 'ACTIVE' ? '正常' : '已停用' }, { title: '操作', render: (_, m: Member) => <Popconfirm title="移出班级？" description="保留学生账号、选课资格和已有学习记录。" onConfirm={() => remove.mutate(m.id)}><Button type="link" danger loading={remove.isPending}>移除</Button></Popconfirm> },

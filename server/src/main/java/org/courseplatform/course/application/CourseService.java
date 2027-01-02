@@ -5,6 +5,7 @@ import org.courseplatform.course.infrastructure.CourseMapper;
 import org.courseplatform.identity.api.CurrentUser;
 import org.courseplatform.platform.audit.AuditLog;
 import org.courseplatform.platform.web.ApiException;
+import org.courseplatform.platform.web.AcademicOptions;
 import org.courseplatform.platform.web.PageResult;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
@@ -34,11 +35,13 @@ public class CourseService implements CoursePort {
     }
     @Transactional public CourseView create(String code,String term,String title,String intro,String syllabus) {
         var actor=CurrentUser.get(); actor.require("TEACHER");
+        AcademicOptions.current().checkCourse(code,term,null,null);
         long id=courses.create(code.strip(),term.strip(),title.strip(),intro.strip(),clean(syllabus)); courses.assign(id,actor.id());
         audit.record(actor.id(),"COURSE_CREATED","COURSE",Long.toString(id),"创建草稿"); return courses.byId(id);
     }
     @Transactional public CourseView update(long id,String code,String term,String title,String intro,String syllabus,int version) {
         var c=requireTeacher(id,true); if(c.status().equals("ARCHIVED")) throw ApiException.conflict("归档课程只读");
+        AcademicOptions.current().checkCourse(code,term,c.code(),c.term());
         if(courses.update(id,code.strip(),term.strip(),title.strip(),intro.strip(),clean(syllabus),version)!=1) throw ApiException.conflict("课程已被其他页面修改，请刷新");
         audit.record(CurrentUser.get().id(),"COURSE_UPDATED","COURSE",Long.toString(id),"更新课程资料"); return courses.byId(id);
     }

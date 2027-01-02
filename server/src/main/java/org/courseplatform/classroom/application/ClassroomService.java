@@ -8,6 +8,7 @@ import org.courseplatform.identity.api.CurrentUser;
 import org.courseplatform.identity.api.IdentityPort;
 import org.courseplatform.platform.audit.AuditLog;
 import org.courseplatform.platform.web.ApiException;
+import org.courseplatform.platform.web.AcademicOptions;
 import org.courseplatform.platform.web.PageResult;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +34,10 @@ public class ClassroomService {
     public PageResult<ClassroomMapper.Member> members(long id,int page,int size) { requireOwner(id);int offset=PageResult.offset(page,size);return new PageResult<>(classes.members(id,size,offset),classes.memberCount(id),page,size); }
     @Transactional public ClassView create(String name,String grade,String major,LocalDate founded) {
         if(founded.isAfter(LocalDate.now(clock.withZone(ZoneId.of("Asia/Shanghai"))))) throw ApiException.invalid("成立日期不能晚于今天");
-        var actor=CurrentUser.get();actor.require("TEACHER"); long id=classes.create(name.strip(),grade.strip(),major.strip(),actor.id(),founded);
+        var actor=CurrentUser.get();actor.require("TEACHER"); var options = AcademicOptions.forDate(LocalDate.now(clock.withZone(ZoneId.of("Asia/Shanghai"))));
+        if (!options.grades().contains(grade) || !options.majors().contains(major))
+            throw ApiException.invalid("请从目录选择年级和专业");
+        long id=classes.create(name.strip(),grade.strip(),major.strip(),actor.id(),founded);
         audit.record(actor.id(),"CLASS_CREATED","CLASS",Long.toString(id),"创建班级");return classes.detail(id);
     }
     @Transactional public void add(long id,String number) {

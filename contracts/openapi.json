@@ -4700,6 +4700,111 @@
           }
         }
       }
+    },
+    "/academic-options": {
+      "get": {
+        "summary": "获取建课和建班的统一选项及北京时间日期",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AcademicOptions"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "字段或格式错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限或CSRF检查失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对象不存在或不可见",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "重复、版本或状态冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "输入超过上限",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求频率或系统并发受限",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5001,6 +5106,9 @@
           },
           "createdAccount": {
             "type": "boolean"
+          },
+          "duplicate": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -5009,7 +5117,8 @@
           "displayName",
           "error",
           "studentId",
-          "createdAccount"
+          "createdAccount",
+          "duplicate"
         ],
         "additionalProperties": false
       },
@@ -5092,6 +5201,9 @@
             "items": {
               "$ref": "#/components/schemas/InitialCredential"
             }
+          },
+          "skipped": {
+            "type": "integer"
           }
         },
         "required": [
@@ -5099,7 +5211,8 @@
           "total",
           "createdAccounts",
           "replayed",
-          "initialCredentials"
+          "initialCredentials",
+          "skipped"
         ],
         "additionalProperties": false
       },
@@ -5809,6 +5922,54 @@
           "total",
           "page",
           "pageSize"
+        ],
+        "additionalProperties": false
+      },
+      "AcademicOptions": {
+        "type": "object",
+        "properties": {
+          "codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "grades": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "majors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "codes",
+          "terms",
+          "grades",
+          "majors",
+          "sections",
+          "today"
         ],
         "additionalProperties": false
       }

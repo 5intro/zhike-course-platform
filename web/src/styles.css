@@ -806,3 +806,8 @@ footer {
     overflow:auto;
   }
 }
+
+.ant-table-wrapper .ant-table-tbody > tr.roster-duplicate > td.ant-table-cell {
+  color: #666d6a;
+  background-color: #f0f2f1;
+}
