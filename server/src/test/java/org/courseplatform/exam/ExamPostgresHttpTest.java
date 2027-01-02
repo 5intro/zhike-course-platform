@@ -42,6 +42,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(classes = {CoursePlatformApplication.class, ExamPostgresHttpTest.Fixtures.class},
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "app.bootstrap.enabled=false",
         "spring.datasource.url=${EXAM_TEST_DB_URL}",
         "spring.datasource.username=${EXAM_TEST_DB_USER:postgres}",
         "spring.datasource.password=${EXAM_TEST_DB_PASSWORD:}",
