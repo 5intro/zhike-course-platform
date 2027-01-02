@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { homeFor, sectionForPath, visibleSections } from '../src/app/navigation.ts';
+import { homeFor, redirectForAccess, sectionForPath, visibleSections } from '../src/app/navigation.ts';
 import { failurePolicy } from '../src/shared/ui/feedbackPolicy.ts';
 import { ApiError } from '../src/shared/http/client.ts';
 
@@ -10,7 +10,7 @@ const paths = (role, mustChangePassword) =>
 test('each role lands on an available page and sees only its own entries', () => {
   assert.deepEqual(paths('ADMIN'), ['/admin/users', '/account']);
   assert.deepEqual(paths('STUDENT'), ['/courses', '/account']);
-  assert.deepEqual(paths('TEACHER'), ['/courses', '/classes', '/student-imports', '/account']);
+  assert.deepEqual(paths('TEACHER'), ['/courses', '/questions', '/classes', '/student-imports', '/account']);
   for (const role of ['ADMIN', 'TEACHER', 'STUDENT']) {
     assert.ok(paths(role).includes(homeFor(role)));
     assert.ok(sectionForPath(homeFor(role)).roles.includes(role));
@@ -30,6 +30,23 @@ test('section selection respects path boundaries and deep links', () => {
   assert.equal(sectionForPath('/classes-extra'), undefined);
   assert.equal(sectionForPath('/admin/users')?.roles.includes('STUDENT'), false);
   assert.equal(sectionForPath('/classes/42')?.roles.includes('STUDENT'), false);
+});
+
+
+test('the question hub and direct course question URLs require a teacher who has changed password', () => {
+  const links = ['/questions', '/courses/42/questions', '/Courses/42/Questions/'];
+  for (const link of links) {
+    assert.deepEqual(sectionForPath(link)?.roles, ['TEACHER']);
+    assert.equal(sectionForPath(link)?.path, '/questions');
+    assert.equal(redirectForAccess(link, undefined), '/login');
+    assert.equal(redirectForAccess(link, { role: 'TEACHER', mustChangePassword: true }), '/account');
+    assert.equal(redirectForAccess(link, { role: 'TEACHER', mustChangePassword: false }), undefined);
+    assert.equal(redirectForAccess(link, { role: 'STUDENT', mustChangePassword: false }), '/courses');
+    assert.equal(redirectForAccess(link, { role: 'ADMIN', mustChangePassword: false }), '/admin/users');
+  }
+  assert.equal(redirectForAccess('/courses/42', { role: 'STUDENT', mustChangePassword: false }), undefined);
+  assert.equal(sectionForPath('/courses/42/questions-extra')?.path, '/courses');
+  assert.equal(sectionForPath('/questions-extra'), undefined);
 });
 
 test('permission and visibility failures do not suggest blind retries', () => {

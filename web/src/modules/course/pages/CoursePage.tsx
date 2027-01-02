@@ -10,6 +10,7 @@ import { RichText } from '../../../shared/ui/RichTextField';
 import CourseEditor, { type CourseInput } from '../components/CourseEditor';
 import { type Course, courseStatus } from '../model';
 import type { Classroom } from '../../classroom/public';
+import { courseQuestionPath } from '../../question/navigation';
 
 export default function CoursePage() {
   const { id } = useParams(); const { user } = useAuth(); const teacher = user?.role === 'TEACHER'; const navigate = useNavigate(); const cache = useQueryClient(); const { message } = App.useApp();
@@ -28,7 +29,7 @@ export default function CoursePage() {
     <Link to="/courses" className="back-link">← 返回我的课程</Link>
     <PageHeader eyebrow={`${c.code} / ${c.term}`} title={c.title} status={<StatusTag {...courseStatus[c.status]}/>}
       actions={teacher && <Space wrap>
-    <Link to={`/courses/${c.id}/questions`}>题库</Link>
+    <Link to={courseQuestionPath(c.id)}>题库</Link>
     {c.status !== 'ARCHIVED' && <Button onClick={() => setEditing(true)}>编辑课程</Button>}
     {c.status === 'DRAFT' && <><Button type="primary" loading={transition.isPending} onClick={() => transition.mutate('open')}>开放课程</Button><Popconfirm title="删除没有关联记录的草稿？" onConfirm={() => remove.mutate()}><Button danger loading={remove.isPending}>删除</Button></Popconfirm></>}
     {c.status === 'OPEN' && <Popconfirm title="归档后课程将只读，确认归档？" onConfirm={() => transition.mutate('archive')}><Button loading={transition.isPending}>归档课程</Button></Popconfirm>}

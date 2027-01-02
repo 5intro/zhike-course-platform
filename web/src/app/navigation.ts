@@ -1,6 +1,7 @@
 import type { User } from '../shared/auth/AuthProvider';
+import { isCourseQuestionPath, questionCoursesPath } from '../modules/question/navigation.ts';
 
-type Role = User['role'];
+export type Role = User['role'];
 export interface Section {
   path: string;
   title: string;
@@ -12,6 +13,7 @@ export interface Section {
 const sections: readonly Section[] = [
   { path: '/admin/users', title: '账号管理', roles: ['ADMIN'] },
   { path: '/courses', title: '我的课程', roles: ['TEACHER', 'STUDENT'] },
+  { path: questionCoursesPath, title: '题库', roles: ['TEACHER'] },
   { path: '/classes', title: '班级与学生', roles: ['TEACHER'] },
   { path: '/student-imports', title: '名单导入', roles: ['TEACHER'] },
   { path: '/account', title: '个人中心', roles: ['ADMIN', 'TEACHER', 'STUDENT'] },
@@ -22,10 +24,23 @@ export function visibleSections(role: Role, mustChangePassword = false) {
 }
 
 export function sectionForPath(pathname: string) {
-  const path = pathname.toLowerCase();
+  const path = isCourseQuestionPath(pathname) ? questionCoursesPath : pathname.toLowerCase();
   return sections.find(s => path === s.path || path.startsWith(s.path + '/'));
 }
 
 export function homeFor(role: Role, mustChangePassword = false) {
   return mustChangePassword ? '/account' : role === 'ADMIN' ? '/admin/users' : '/courses';
+}
+
+export function redirectForAccess(
+  pathname: string,
+  user: Pick<User, 'role' | 'mustChangePassword'> | null | undefined,
+  role?: Role,
+) {
+  if (!user) return '/login';
+  if (user.mustChangePassword && pathname !== '/account') return '/account';
+  const section = sectionForPath(pathname);
+  if ((section && !section.roles.includes(user.role)) || (role && role !== user.role)) {
+    return homeFor(user.role);
+  }
 }
