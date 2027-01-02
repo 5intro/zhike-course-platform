@@ -7,6 +7,7 @@ import { Failure, Loading } from '../../../shared/ui/Feedback';
 import { PageHeader } from '../../../shared/ui/Page';
 import { labApi, labKeys } from '../api';
 import GradeReview from '../components/GradeReview';
+import { GradeStatus } from '../components/GradeStatus';
 import SubmissionHistory from '../components/SubmissionHistory';
 import { formatScore, pollHistory, type ExperimentDetail, type Grade } from '../model';
 import '../experiment.css';
@@ -64,6 +65,12 @@ function Grades({ userId, experiment }: { userId: string; experiment: Experiment
               { title: '最高有效成绩', key: 'highest', render: (_, item) => formatScore(item.highestScore) },
               { title: '最近正式得分', key: 'latest', render: (_, item) => formatScore(item.latestScore) },
               { title: '正式记录数', dataIndex: 'submissionCount' },
+              {
+                title: '成绩状态', key: 'gradeStatus',
+                render: (_, { highestScore, latestScore, submissionCount }) => (
+                  <GradeStatus highestScore={highestScore} latestScore={latestScore} submissionCount={submissionCount} />
+                ),
+              },
               { title: '操作', key: 'detail', render: (_, item) => <Button type="link" onClick={() => showHistory(item)}>查看提交</Button> },
             ]}/> },
         { key: 'history', label: '评测记录', children: <>
