@@ -7,6 +7,7 @@ import { difficulties, draftFromDetail, initialAnswer, isChoice, type Detail, ty
 
 const required = { required: true, message: '请填写此项' };
 const requiredText = { ...required, whitespace: true };
+const editorFields = ['typeCode', 'difficulty', 'stem', 'options', 'answer', 'explanation'] as const satisfies readonly (keyof Draft)[];
 
 function ChoiceFields({ single }: { single: boolean }) {
   const form = Form.useFormInstance();
@@ -62,7 +63,8 @@ export default function QuestionEditor({ types, courseId, initialType, current, 
     onSuccess: saved,
     onError: error => {
       if (error instanceof ApiError && error.fieldErrors) {
-        const fields = Object.entries(error.fieldErrors).map(([name, message]) => ({ name, errors: [message] }));
+        const errors = error.fieldErrors;
+        const fields = editorFields.flatMap(name => errors[name] ? [{ name, errors: [errors[name]] }] : []);
         form.setFields(fields);
         if (fields.length) form.scrollToField(fields[0].name);
       }
