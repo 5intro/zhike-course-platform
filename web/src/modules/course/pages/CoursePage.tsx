@@ -31,6 +31,7 @@ export default function CoursePage() {
       actions={<Space wrap>
     <Link to={knowledgePath(c.id)}>知识图谱</Link>
     {teacher && <>
+    <Link to={`/courses/${c.id}/questions`}>题库</Link>
     {c.status !== 'ARCHIVED' && <Button onClick={() => setEditing(true)}>编辑课程</Button>}
     {c.status === 'DRAFT' && <><Button type="primary" loading={transition.isPending} onClick={() => transition.mutate('open')}>开放课程</Button><Popconfirm title="删除没有关联记录的草稿？" onConfirm={() => remove.mutate()}><Button danger loading={remove.isPending}>删除</Button></Popconfirm></>}
     {c.status === 'OPEN' && <Popconfirm title="归档后课程将只读，确认归档？" onConfirm={() => transition.mutate('archive')}><Button loading={transition.isPending}>归档课程</Button></Popconfirm>}

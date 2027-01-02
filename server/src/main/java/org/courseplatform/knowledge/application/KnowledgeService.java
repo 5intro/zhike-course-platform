@@ -37,8 +37,11 @@ public class KnowledgeService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public KnowledgeGraph graph(long courseId) {
+        var actor = CurrentUser.get();
         var course = courses.visible(courseId);
-        return new KnowledgeGraph(course.id(), course.status(), mapper.chapters(courseId), mapper.nodes(courseId), mapper.edges(courseId));
+        var viewer = new KnowledgeGraph.Viewer(Long.toString(actor.id()), actor.role());
+        return new KnowledgeGraph(course.id(), course.status(), viewer,
+                mapper.chapters(courseId), mapper.nodes(courseId), mapper.edges(courseId));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

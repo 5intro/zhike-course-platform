@@ -25,6 +25,7 @@
 | 接续 · 图谱修复验证 | 43 项轻量用例与源码合同检查通过，待 Runner 快照、独立复审和 Center 证据核对 | [接续 14](接续-14-图谱修复验证.md) |
 | 接续 · 关系草稿与认证守卫 | 源码修复和轻量回归完成，待独立复审 | [接续 15](接续-15-关系草稿与认证守卫.md) |
 | 接续 · 端点与守卫验证 | 55 项轻量用例和源码合同检查通过，待 Runner 快照和 Center 核验 | [接续 16](接续-16-认证守卫与端点验证.md) |
+| 接续 · V3 集成与图谱身份 | 本地集成和聚焦验证完成，待正式 CI、独立复审和实库升级 | [接续 17](接续-17-V3集成与图谱身份.md) |
 
 ## 消费方接入
 
@@ -34,7 +35,7 @@
 
 | 操作 | 作用域与语义 |
 |---|---|
-| `GET /courses/{id}/knowledge-graph` | 同一课程的章节、节点和边的一致快照。页面在本课快照内筛选章节和搜索。 |
+| `GET /courses/{id}/knowledge-graph` | 同一课程的章节、节点和边的一致快照，同时返回授权本次读取的 `viewer.id` 和 `viewer.role`。页面确认身份后再使用快照筛选或搜索。 |
 | `GET /courses/{id}/knowledge-nodes/{nodeId}` | 课程授权与节点归属同时满足才返回详情。 |
 | `POST /knowledge-chapters`、`PATCH /knowledge-chapters/{chapterId}` | 提交 `courseId`。编辑另传读取到的 `version`。 |
 | `POST /knowledge-nodes`、`PATCH /knowledge-nodes/{nodeId}` | 提交 `courseId`、同课 `chapterId` 和状态。编辑另传 `version`。停用保留历史引用。 |

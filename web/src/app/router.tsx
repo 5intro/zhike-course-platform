@@ -13,6 +13,7 @@ const Users = lazy(() => import('../modules/identity/pages/UsersPage'));
 const Courses = lazy(() => import('../modules/course/pages/CoursesPage'));
 const Course = lazy(() => import('../modules/course/pages/CoursePage'));
 const Knowledge = lazy(() => import('../modules/knowledge/pages/KnowledgePage'));
+const QuestionBank = lazy(() => import('../modules/question/pages/QuestionBankPage'));
 const Classes = lazy(() => import('../modules/classroom/pages/ClassesPage'));
 const Classroom = lazy(() => import('../modules/classroom/pages/ClassPage'));
 const Import = lazy(() => import('../modules/classroom/pages/ImportPage'));
@@ -55,6 +56,7 @@ export const router = createBrowserRouter([
     { path: 'courses', element: wait(element(Courses)) }, { path: 'courses/:id', element: wait(element(Course)) },
     { path: knowledgeRoutePattern, element: wait(element(Knowledge)) },
     { element: element(Guard, { role: 'TEACHER' }), children: [
+      { path: 'courses/:id/questions', element: wait(element(QuestionBank)) },
       { path: 'classes', element: wait(element(Classes)) }, { path: 'classes/:id', element: wait(element(Classroom)) }, { path: 'student-imports', element: wait(element(Import)) },
     ] },
     { element: element(Guard, { role: 'ADMIN' }), children: [{ path: 'admin/users', element: wait(element(Users)) }] },

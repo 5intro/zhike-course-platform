@@ -54,6 +54,7 @@ class KnowledgeServiceTest {
 
         var graph = service.graph(7);
         assertEquals("ARCHIVED", graph.courseStatus());
+        assertEquals(new KnowledgeGraph.Viewer("8", "TEACHER"), graph.viewer());
         assertEquals(List.of(chapter), graph.chapters());
         assertEquals(404, assertThrows(ApiException.class, () -> service.graph(9)).status);
         var order = inOrder(courses, mapper);
@@ -62,6 +63,16 @@ class KnowledgeServiceTest {
         order.verify(mapper).nodes(7);
         order.verify(mapper).edges(7);
         verifyNoMoreInteractions(mapper);
+    }
+
+    @Test
+    void graphIdentifiesTheAuthenticatedStudentWithoutNumericIdConversion() {
+        var student = new Actor(9007199254740993L, "STUDENT");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(student, null, List.of()));
+        when(courses.visible(7)).thenReturn(new CourseView("7", "C7", "T1", "课程", "", "", "OPEN", 1, "教师"));
+
+        assertEquals(new KnowledgeGraph.Viewer("9007199254740993", "STUDENT"), service.graph(7).viewer());
     }
 
     @Test

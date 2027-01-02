@@ -143,6 +143,7 @@ test('a failed conflict refresh keeps the editor graph mounted and waits for a c
 
 const initialCheck = { attempt: 0 };
 const teacherSession = { id: 'u', role: 'TEACHER', mustChangePassword: false };
+const graphReply = (data, { id, role } = teacherSession) => Response.json({ data: { ...data, viewer: { id, role } } });
 
 function teacherWrite(signal = new AbortController().signal, assertWritable = () => {}) {
   return { user: teacherSession, signal, assertWritable };
@@ -197,7 +198,7 @@ test('a CSRF rejection rechecks graph access and allows an explicit retry of the
   t.mock.method(globalThis, 'fetch', async (path, request) => {
     if (path.endsWith('/me')) return Response.json({ data: teacherSession });
     if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: `token-${++tokens}`, headerName: 'X-CSRF-TOKEN' } });
-    if (path.endsWith('/knowledge-graph')) return Response.json({ data: graph });
+    if (path.endsWith('/knowledge-graph')) return graphReply(graph);
     writes.push([request.headers.get('X-CSRF-TOKEN'), JSON.parse(request.body)]);
     if (writes.length === 1) {
       return Response.json({ code: 'FORBIDDEN', message: '请求无权执行或安全令牌已过期，请刷新' }, { status: 403 });
@@ -241,7 +242,7 @@ test('a missing relation triggers a course read that distinguishes stale data fr
     if (path.endsWith('/me')) return Response.json({ data: teacherSession });
     if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: 'test-token', headerName: 'X-CSRF-TOKEN' } });
     if (request.method === 'DELETE') return missing();
-    return reads++ === 0 ? Response.json({ data: emptyGraph }) : missing();
+    return reads++ === 0 ? graphReply(emptyGraph) : missing();
   });
 
   let check;
@@ -289,11 +290,11 @@ test('a write 404 hides graph and draft until fresh session and graph reads conf
       return Response.json({ code: 'NOT_FOUND' }, { status: 404 });
     }
     switch (reads++) {
-      case 0: return Response.json({ data: graph });
+      case 0: return graphReply(graph);
       case 1: return olderResponse;
       case 2: return recheckResponse;
       case 3: throw new TypeError('Failed to fetch');
-      default: return Response.json({ data: { ...graph, nodes: [{ ...original, version: 4 }] } });
+      default: return graphReply({ ...graph, nodes: [{ ...original, version: 4 }] });
     }
   });
 
@@ -317,7 +318,7 @@ test('a write 404 hides graph and draft until fresh session and graph reads conf
   });
   const recheck = load(check);
   assert.deepEqual(view(check, 'fetching'), { mode: 'recheck', fetchStatus: 'fetching' });
-  finishOlderRead(Response.json({ data: graph }));
+  finishOlderRead(graphReply(graph));
   await olderRead;
   assert.equal(view(initialCheck, 'idle').mode, 'content');
   assert.equal(view(check, 'fetching').mode, 'recheck');
@@ -376,7 +377,7 @@ test('a stale teacher tab clears its draft after a CSRF rejection and a switch t
     }
     if (path.endsWith('/knowledge-graph')) {
       graphReads++;
-      return Response.json({ data: graph });
+      return graphReply(graph, session);
     }
     assert.equal(request.method, 'PATCH');
     assert.equal(request.headers.get('X-CSRF-TOKEN'), teacherSession.id);
@@ -413,6 +414,23 @@ test('a stale teacher tab clears its draft after a CSRF rejection and a switch t
   assert.equal(edits, 1);
 });
 
+test('graph content requires the response viewer to match the active account and role', async t => {
+  const signal = new AbortController().signal;
+  let viewer;
+  t.mock.method(globalThis, 'fetch', async path => path.endsWith('/me')
+    ? Response.json({ data: teacherSession })
+    : Response.json({ data: { ...emptyGraph, viewer } }));
+  for (const otherViewer of [undefined, { id: 'v', role: 'TEACHER' }, { id: 'u', role: 'STUDENT' }]) {
+    viewer = otherViewer;
+    const access = await readVerifiedGraph('7', teacherSession, signal);
+    assert.equal(access.mode, 'failure');
+    assert.equal(access.error.code, 'SESSION_CHANGED');
+    assert.equal(Object.hasOwn(access, 'data'), false);
+  }
+  viewer = { id: teacherSession.id, role: teacherSession.role };
+  assert.deepEqual(await readVerifiedGraph('7', teacherSession, signal), { mode: 'content', data: emptyGraph });
+});
+
 test('a graph response cannot finish recheck while the final session read is pending, unavailable, or changed', async t => {
   const check = nextGraphCheck(initialCheck, new ApiError(404, 'NOT_FOUND', '对象不可用'));
   const scope = workspaceKey(teacherSession.id, teacherSession.role, '7');
@@ -424,7 +442,7 @@ test('a graph response cannot finish recheck while the final session read is pen
   const signal = new AbortController().signal;
   t.mock.method(globalThis, 'fetch', async (path, request) => {
     assert.equal(request.signal, signal);
-    if (path.endsWith('/knowledge-graph')) return Response.json({ data: emptyGraph });
+    if (path.endsWith('/knowledge-graph')) return graphReply(emptyGraph);
     assert.equal(path, '/api/v1/me');
     const reading = sessionReads++;
     if (reading === 1) {
@@ -473,7 +491,7 @@ test('a first save from a stale tab cannot send its draft as another teacher of 
     calls.push([path.split('/').at(-1), request.method]);
     if (path.endsWith('/me')) return Response.json({ data: session });
     if (path.endsWith('/auth/csrf')) return Response.json({ data: { token: session.id, headerName: 'X-CSRF-TOKEN' } });
-    return Response.json({ data: graph });
+    return graphReply(graph, session);
   });
 
   const authorized = await readVerifiedGraph('7', teacherSession, write.signal);
@@ -773,8 +791,8 @@ const rejected = status => Response.json({ code: 'TEST_DENIAL' }, { status });
 async function parkGraphDraft(t, mount, edge = false) {
   const app = mount(graphPath);
   let globalResponse = () => ok(teacherSession);
-  let graphResponse = () => ok(authorizedGraph);
   let session = teacherSession;
+  let graphResponse = () => graphReply(authorizedGraph, session);
   let graphReads = 0;
   const writes = [];
   const status = edge ? 403 : 404;
@@ -858,7 +876,7 @@ test('the graph route keeps drafts through an outer auth outage and rechecks bef
     assert.equal(flow.find('AccessRecheck').props.fetchStatus, 'fetching');
     assert.equal(flow.find('KnowledgeEditor'), undefined);
     const latest = { ...originalNode, version: 4 };
-    course.resolve(ok({ ...authorizedGraph, nodes: [latest, targetNode] }));
+    course.resolve(graphReply({ ...authorizedGraph, nodes: [latest, targetNode] }));
     await flow.app.queries.graphsSettled();
     const { draft, graph, canWrite } = flow.find('KnowledgeEditor').props;
     assert.deepEqual(draft.fields, nodeInput);
@@ -871,7 +889,7 @@ test('the graph route keeps drafts through an outer auth outage and rechecks bef
   await t.test('403 then global 503 keeps the relation kind and clears the newly inactive endpoint', async t => {
     const flow = await parkGraphDraft(t, mount, true);
     flow.setIdentity(() => ok(teacherSession));
-    flow.setGraph(() => ok({
+    flow.setGraph(() => graphReply({
       ...authorizedGraph, nodes: [originalNode, { ...targetNode, status: 'INACTIVE' }],
     }));
     flow.retry();
@@ -892,9 +910,9 @@ test('the graph route keeps drafts through an outer auth outage and rechecks bef
     { name: 'expired identity', authStatus: 401, redirect: '/login' },
     { name: 'denied identity', authStatus: 403, error: 403 },
     { name: 'revoked course', graph: () => rejected(404), error: 404 },
-    { name: 'archived course', graph: () => ok({ ...authorizedGraph, courseStatus: 'ARCHIVED' }), canWrite: false },
-    { name: 'missing edited node', graph: () => ok({ ...authorizedGraph, nodes: [targetNode] }), canWrite: true },
-    { name: 'different course', course: 8, graph: () => ok({ ...authorizedGraph, courseId: '8' }), canWrite: true },
+    { name: 'archived course', graph: () => graphReply({ ...authorizedGraph, courseStatus: 'ARCHIVED' }), canWrite: false },
+    { name: 'missing edited node', graph: () => graphReply({ ...authorizedGraph, nodes: [targetNode] }), canWrite: true },
+    { name: 'different course', course: 8, graph: () => graphReply({ ...authorizedGraph, courseId: '8' }), canWrite: true },
   ];
   for (const scenario of exits) {
     await t.test(scenario.name + ' drops the parked draft', async t => {
@@ -916,7 +934,7 @@ test('the graph route keeps drafts through an outer auth outage and rechecks bef
       // Returning to the initial route and identity must not reopen a discarded editor.
       flow.app.pathname = graphPath;
       flow.setIdentity(() => ok(teacherSession));
-      flow.setGraph(() => ok(authorizedGraph));
+      flow.setGraph(() => graphReply(authorizedGraph));
       await flow.app.queries.refetchIdentity();
       const check = flow.find('Failure');
       if (check) check.props.retry();

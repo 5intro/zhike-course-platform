@@ -21,7 +21,7 @@ export const knowledgeKey = (userId: string, courseId: string, visit: string, at
   ['course-knowledge', userId, courseId, visit, attempt] as const;
 
 export function readGraph(courseId: string, signal: AbortSignal) {
-  return api<KnowledgeGraph>(`/courses/${encodeURIComponent(courseId)}/knowledge-graph`, { signal });
+  return api<KnowledgeGraph & { viewer: SessionIdentity }>(`/courses/${encodeURIComponent(courseId)}/knowledge-graph`, { signal });
 }
 
 async function confirmSession(expected: SessionIdentity, signal: AbortSignal) {
@@ -39,10 +39,14 @@ async function confirmSession(expected: SessionIdentity, signal: AbortSignal) {
 
 export function readVerifiedGraph(courseId: string, user: SessionIdentity, signal: AbortSignal) {
   return checkGraphAccess(courseId, (async () => {
-    // Use fresh same-origin reads around the graph request. The page's cached user can belong to an earlier session.
+    // Confirm the request's own viewer as well as the session before and after it.
     await confirmSession(user, signal);
-    const graph = await readGraph(courseId, signal);
+    const response = await readGraph(courseId, signal);
+    if (!response?.viewer || response.viewer.id !== user.id || response.viewer.role !== user.role) {
+      throw new ApiError(403, 'SESSION_CHANGED', '无法确认图谱数据属于当前登录身份，请重新确认登录状态');
+    }
     await confirmSession(user, signal);
+    const { viewer, ...graph } = response;
     return graph;
   })());
 }
