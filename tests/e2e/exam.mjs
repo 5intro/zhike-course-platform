@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { runSmoke } from '../../tools/s1-smoke.mjs';
+import { checkActiveAttempt } from './exam-attempt.mjs';
 
 const preview = new URL(process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173');
 assert(preview.protocol === 'http:' && preview.hostname === '127.0.0.1' &&
@@ -63,6 +64,8 @@ async function main() {
     const id = await draftAsTeacher(teacher, fixture);
     await checkStudent(student, fixture, id);
     console.log('通过：考试草稿表单、题库依赖提示、草稿不可见和学生路由保护');
+    await checkActiveAttempt(student, preview.origin);
+    console.log('通过：浏览器答题模拟的持续输入、取消离开、保存失败和保存后离开');
   } finally {
     await browser.close();
   }
