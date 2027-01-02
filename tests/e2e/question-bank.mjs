@@ -16,8 +16,17 @@ async function login(page, username, password) {
 
 export async function manageQuestion(page, fixture) {
   await login(page, fixture.teacherLogin, fixture.teacherPassword);
+  const bankPath = `/courses/${fixture.courseId}/questions`;
+  const bankLink = page.locator(`a[href="${bankPath}"]`);
+  await bankLink.click();
+  await page.getByRole('heading', { name: '课程题库' }).waitFor();
+  await page.getByRole('navigation', { name: '教学空间' })
+    .getByRole('link', { name: '题库', exact: true }).click();
+  await page.waitForURL(preview.origin + '/questions');
+  await bankLink.click();
+  await page.getByRole('heading', { name: '课程题库' }).waitFor();
   await page.goto(`${preview.origin}/courses/${fixture.courseId}`);
-  await page.getByRole('link', { name: '题库', exact: true }).click();
+  await bankLink.click();
   await page.getByRole('heading', { name: '课程题库' }).waitFor();
   await page.getByRole('button', { name: '新建试题' }).click();
   const drawer = page.getByRole('dialog', { name: '新建试题' });
