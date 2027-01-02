@@ -1,5 +1,5 @@
 import type { User } from '../shared/auth/AuthProvider';
-import { isCourseQuestionPath, questionCoursesPath } from '../modules/question/navigation.ts';
+import { isCourseQuestionPath, questionCoursesPath } from '../modules/question/public.ts';
 
 export type Role = User['role'];
 export interface Section {

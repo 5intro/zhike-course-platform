@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../shared/auth/AuthProvider';
 import { api, errorText, type PageResult } from '../../../shared/http/client';
 import { EmptyState, Failure, Loading } from '../../../shared/ui/Feedback';
-import { questionCourseEntry, questionCoursesEmptyState } from '../../question/navigation';
+import { questionCourseEntry, questionCoursesEmptyState } from '../../question/public';
 import CourseEditor, { type CourseInput } from '../components/CourseEditor';
 import { courseStatus, type Course } from '../model';
 

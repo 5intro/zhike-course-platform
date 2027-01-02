@@ -10,7 +10,7 @@ import { RichText } from '../../../shared/ui/RichTextField';
 import CourseEditor, { type CourseInput } from '../components/CourseEditor';
 import { type Course, courseStatus } from '../model';
 import type { Classroom } from '../../classroom/public';
-import { courseQuestionPath } from '../../question/navigation';
+import { courseQuestionPath } from '../../question/public';
 
 export default function CoursePage() {
   const { id } = useParams(); const { user } = useAuth(); const teacher = user?.role === 'TEACHER'; const navigate = useNavigate(); const cache = useQueryClient(); const { message } = App.useApp();

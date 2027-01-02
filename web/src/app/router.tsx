@@ -3,7 +3,7 @@ import { Navigate, Outlet, createBrowserRouter, useLocation } from 'react-router
 import { useAuth } from '../shared/auth/AuthProvider';
 import { Failure, Loading } from '../shared/ui/Feedback';
 import Shell from './Shell';
-import { courseQuestionRoute, questionCoursesPath } from '../modules/question/navigation';
+import { courseQuestionRoute, questionCoursesPath } from '../modules/question/public';
 import { homeFor, redirectForAccess, type Role } from './navigation';
 import '../modules/question/pages/question-entry.css';
 

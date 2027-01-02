@@ -4,7 +4,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { forgetSession, logout, useAuth } from '../shared/auth/AuthProvider';
 import { errorText } from '../shared/http/client';
-import { questionCoursesPath } from '../modules/question/navigation';
+import { questionCoursesPath } from '../modules/question/public';
 import { sectionForPath, visibleSections } from './navigation';
 
 const icons = new Map([
