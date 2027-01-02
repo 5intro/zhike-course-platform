@@ -5,6 +5,8 @@ import { Failure, Loading } from '../shared/ui/Feedback';
 import Shell from './Shell';
 import { homeFor, sectionForPath } from './navigation';
 
+import { loadAssignmentDetail, loadAssignmentList, loadNewAssignment } from '../modules/assignment/public';
+
 const Login = lazy(() => import('../modules/identity/pages/LoginPage'));
 const Account = lazy(() => import('../modules/identity/pages/AccountPage'));
 const Users = lazy(() => import('../modules/identity/pages/UsersPage'));
@@ -13,6 +15,9 @@ const Course = lazy(() => import('../modules/course/pages/CoursePage'));
 const Classes = lazy(() => import('../modules/classroom/pages/ClassesPage'));
 const Classroom = lazy(() => import('../modules/classroom/pages/ClassPage'));
 const Import = lazy(() => import('../modules/classroom/pages/ImportPage'));
+const AssignmentList = lazy(loadAssignmentList);
+const AssignmentDetail = lazy(loadAssignmentDetail);
+const NewAssignment = lazy(loadNewAssignment);
 const wait = (node: ReactNode) => <Suspense fallback={<Loading/>}>{node}</Suspense>;
 function Guard({ role }: { role?: string }) {
   const { user, loading, error } = useAuth();
@@ -36,7 +41,10 @@ export const router = createBrowserRouter([
   { element: <Guard/>, children: [{ element: <Shell/>, children: [
     { index: true, element: <Home/> }, { path: 'account', element: wait(<Account/>) },
     { path: 'courses', element: wait(<Courses/>) }, { path: 'courses/:id', element: wait(<Course/>) },
+    { path: 'courses/:courseId/assignments', element: wait(<AssignmentList/>) },
+    { path: 'courses/:courseId/assignments/:assignmentId', element: wait(<AssignmentDetail/>) },
     { element: <Guard role="TEACHER"/>, children: [
+      { path: 'courses/:courseId/assignments/new', element: wait(<NewAssignment/>) },
       { path: 'classes', element: wait(<Classes/>) }, { path: 'classes/:id', element: wait(<Classroom/>) }, { path: 'student-imports', element: wait(<Import/>) },
     ] },
     { element: <Guard role="ADMIN"/>, children: [{ path: 'admin/users', element: wait(<Users/>) }] },
