@@ -134,11 +134,11 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           wait_for_app "$log"
           upgraded_history="$(read_upgrade_db -c "$history_sql")"
-          [[ "$upgraded_history" == 1,2,3 || "$upgraded_history" == 1,2,3,* ]] ||
-            { echo "升级后期望历史依次包含 V1、V2、V3，实际为 $upgraded_history" >&2; exit 1; }
+          [[ "$upgraded_history" == 1,2,3,4 || "$upgraded_history" == 1,2,3,4,* ]] ||
+            { echo "升级后期望历史依次包含 V1、V2、V3、V4，实际为 $upgraded_history" >&2; exit 1; }
           retained="$(read_upgrade_db -c "SELECT q.display_name FROM question_type_name q JOIN course c ON c.id = q.course_id WHERE c.code = 'CI-V2-UPGRADE' AND c.term = 'CI' AND q.type_code = 'SINGLE_CHOICE'")"
           [[ "$retained" == 'CI V2 retained' ]] || { echo "V2 题库存量记录在升级后未保留" >&2; exit 1; }
-          echo "通过 PostgreSQL 17 V2→V3 升级及存量题库记录核验"
+          echo "通过 PostgreSQL 17 V2→V4 顺序升级及存量题库记录核验"
           npm --prefix web ci --no-audit --no-fund
           npm --prefix web run build
           npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.57.0

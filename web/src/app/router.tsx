@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Navigate, Outlet, createBrowserRouter, matchPath, useLocation } from 'react-router-dom';
 import { useAuth } from '../shared/auth/AuthProvider';
 import { Failure, Loading } from '../shared/ui/Feedback';
+import { loadAssignmentDetail, loadAssignmentList, loadNewAssignment } from '../modules/assignment/public';
 import { knowledgeAuthRecovery, knowledgeRoutePattern } from '../modules/knowledge/public';
 import Shell from './Shell';
 import { courseQuestionRoute, questionCoursesPath } from '../modules/question/public';
@@ -19,6 +20,9 @@ const QuestionBank = lazy(() => import('../modules/question/pages/QuestionBankPa
 const Classes = lazy(() => import('../modules/classroom/pages/ClassesPage'));
 const Classroom = lazy(() => import('../modules/classroom/pages/ClassPage'));
 const Import = lazy(() => import('../modules/classroom/pages/ImportPage'));
+const AssignmentList = lazy(loadAssignmentList);
+const AssignmentDetail = lazy(loadAssignmentDetail);
+const NewAssignment = lazy(loadNewAssignment);
 const wait = (node: ReactNode) => element(Suspense, { fallback: element(Loading) }, node);
 function Guard({ role }: { role?: Role }) {
   const { user, loading, error } = useAuth();
@@ -53,7 +57,10 @@ export const router = createBrowserRouter([
     { index: true, element: element(Home) }, { path: 'account', element: wait(element(Account)) },
     { path: 'courses', element: wait(element(Courses)) }, { path: 'courses/:id', element: wait(element(Course)) },
     { path: knowledgeRoutePattern, element: wait(element(Knowledge)) },
+    { path: 'courses/:courseId/assignments', element: wait(element(AssignmentList)) },
+    { path: 'courses/:courseId/assignments/:assignmentId', element: wait(element(AssignmentDetail)) },
     { element: element(Guard, { role: 'TEACHER' }), children: [
+      { path: 'courses/:courseId/assignments/new', element: wait(element(NewAssignment)) },
       { path: questionCoursesPath, element: wait(element(Courses, { key: 'question-courses', mode: 'questions' })) },
       { path: courseQuestionRoute, element: wait(element(QuestionBank)) },
       { path: 'classes', element: wait(element(Classes)) }, { path: 'classes/:id', element: wait(element(Classroom)) }, { path: 'student-imports', element: wait(element(Import)) },

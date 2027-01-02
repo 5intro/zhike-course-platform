@@ -31,6 +31,7 @@ export default function CoursePage() {
     <PageHeader eyebrow={`${c.code} / ${c.term}`} title={c.title} status={<StatusTag {...courseStatus[c.status]}/>}
       actions={<Space wrap>
     <Link to={knowledgePath(c.id)}>知识图谱</Link>
+    <Link to={`/courses/${c.id}/assignments`}>查看作业</Link>
     {teacher && <>
     <Link to={courseQuestionPath(c.id)}>题库</Link>
     {c.status !== 'ARCHIVED' && <Button onClick={() => setEditing(true)}>编辑课程</Button>}
