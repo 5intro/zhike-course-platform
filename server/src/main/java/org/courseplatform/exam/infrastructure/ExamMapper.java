@@ -50,7 +50,9 @@ public interface ExamMapper {
     @Select("SELECT " + FIELDS + EMPTY_ATTEMPT + "FROM exam e WHERE e.id = #{id}")
     ExamRow get(long id);
 
-    @Select("SELECT " + FIELDS + EMPTY_ATTEMPT + "FROM exam e WHERE e.id = #{id} FOR UPDATE")
+    // Exam writes never change its key. Allow the foreign key's KEY SHARE when a
+    // concurrent save or seal already owns an attempt lock and inserts an answer.
+    @Select("SELECT " + FIELDS + EMPTY_ATTEMPT + "FROM exam e WHERE e.id = #{id} FOR NO KEY UPDATE")
     ExamRow lock(long id);
 
     @Select(value = """

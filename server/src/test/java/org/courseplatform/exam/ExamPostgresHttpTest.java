@@ -24,6 +24,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.sql.DataSource;
 import org.courseplatform.bootstrap.CoursePlatformApplication;
 import org.courseplatform.exam.api.ExamQuestionSource;
 import org.courseplatform.platform.web.PageResult;
@@ -56,6 +57,7 @@ class ExamPostgresHttpTest {
 
     @LocalServerPort int port;
     @Autowired JdbcTemplate sql;
+    @Autowired DataSource dataSource;
     @Autowired ObjectMapper json;
     @Autowired MutableClock clock;
     @Autowired FixtureBank questions;
@@ -133,10 +135,11 @@ class ExamPostgresHttpTest {
         var restored = student.data("GET", attemptPath, null).path("answers").get(0).path("answer");
         assertEquals("a", restored.path("selectedOptionIds").get(0).asString());
         assertFalse(restored.has("booleanValue"));
+        firstSaveWhileStartingAgain(student, exam, attempt, essayId);
 
         clock.set(ENDS.minusMillis(1));
         student.data("PUT", attemptPath + "/answers/" + essayId,
-            Map.of("answer", Map.of("text", "response at boundary"), "version", 0));
+            Map.of("answer", Map.of("text", "response at boundary"), "version", 1));
         clock.set(ENDS);
         student.expect(409, "PUT", answerPath, Map.of("answer", Map.of("selectedOptionIds", List.of("b")), "version", 1));
         var submissions = concurrent(20, () -> student.data("POST", attemptPath + "/submit", null));
@@ -169,6 +172,68 @@ class ExamPostgresHttpTest {
         assertEquals(1, statistics.path("graded").asInt());
         assertEquals(85, statistics.path("average").asInt());
         assertEquals(100, statistics.path("passRate").asInt());
+    }
+
+    private void firstSaveWhileStartingAgain(Client student, String exam, String attempt, String question) throws Exception {
+        long examId = Long.parseLong(exam);
+        long attemptId = Long.parseLong(attempt);
+        long questionId = Long.parseLong(question);
+        // Pause the first save just after it acquires its attempt lock. A repeat start
+        // takes the exam lock first and then waits for this existing attempt.
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor(); var writer = dataSource.getConnection()) {
+            writer.setAutoCommit(false);
+            try {
+                int writerPid;
+                try (var statement = writer.createStatement(); var rows = statement.executeQuery("SELECT pg_backend_pid()")) {
+                    assertTrue(rows.next());
+                    writerPid = rows.getInt(1);
+                }
+                try (var statement = writer.prepareStatement("SELECT id FROM exam_attempt WHERE id = ? FOR UPDATE")) {
+                    statement.setLong(1, attemptId);
+                    try (var rows = statement.executeQuery()) { assertTrue(rows.next()); }
+                }
+                var repeatedStart = executor.submit(() -> student.data("POST", "/exams/" + exam + "/attempts", null));
+                awaitAttemptLockWait(writerPid);
+                try (var statement = writer.createStatement()) {
+                    statement.execute("SET LOCAL lock_timeout = '2s'");
+                }
+                // This insert's real exam_id foreign key requests KEY SHARE on the exam.
+                try (var insert = writer.prepareStatement("""
+                    INSERT INTO exam_answer(exam_id, attempt_id, question_id, answer, version, saved_at)
+                    VALUES (?, ?, ?, CAST(? AS jsonb), 1, ?)
+                    """)) {
+                    insert.setLong(1, examId);
+                    insert.setLong(2, attemptId);
+                    insert.setLong(3, questionId);
+                    insert.setString(4, json.writeValueAsString(Map.of("text", "first save during repeat start")));
+                    insert.setObject(5, clock.instant().atOffset(ZoneOffset.UTC));
+                    assertEquals(1, insert.executeUpdate(), "The first answer insert should not wait for the exam lock");
+                }
+                writer.commit();
+                var resumed = repeatedStart.get(5, TimeUnit.SECONDS);
+                assertEquals(attempt, resumed.path("id").asString());
+                assertEquals(2, resumed.path("answers").size());
+                var saved = resumed.path("answers").get(1);
+                assertEquals(question, saved.path("questionId").asString());
+                assertEquals(1, saved.path("version").asInt());
+            } finally {
+                writer.rollback();
+            }
+        }
+    }
+
+    private void awaitAttemptLockWait(int writerPid) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        do {
+            if (Boolean.TRUE.equals(sql.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_stat_activity
+                    WHERE datname = current_database() AND ? = ANY(pg_blocking_pids(pid))
+                )
+                """, Boolean.class, writerPid))) return;
+            Thread.sleep(20);
+        } while (System.nanoTime() < deadline);
+        fail("Repeat start never reached the attempt row held by the first save");
     }
 
     private void verifyPublicationGuard(Client teacher, String exam, String examPath) throws Exception {
