@@ -1,0 +1,5 @@
+# Supply an approved Linux base digest that already includes gcc, libc and /bin/sh.
+ARG C17_BASE
+FROM ${C17_BASE}
+WORKDIR /work
+USER 65532:65532
