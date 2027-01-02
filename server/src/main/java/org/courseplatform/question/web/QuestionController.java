@@ -6,8 +6,10 @@ import org.courseplatform.platform.web.ApiException;
 import org.courseplatform.platform.web.ApiResponse;
 import org.courseplatform.platform.web.Errors.ErrorBody;
 import org.courseplatform.platform.web.PageResult;
+import org.courseplatform.question.application.QuestionHistoryService;
 import org.courseplatform.question.application.QuestionService;
 import org.courseplatform.question.application.QuestionService.Catalog;
+import org.courseplatform.question.domain.QuestionHistory;
 import org.courseplatform.question.domain.QuestionView.Detail;
 import org.courseplatform.question.domain.QuestionInput;
 import org.courseplatform.question.domain.QuestionView.Summary;
@@ -20,9 +22,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1")
 public class QuestionController {
     private final QuestionService service;
+    private final QuestionHistoryService history;
 
-    public QuestionController(QuestionService service) {
+    public QuestionController(QuestionService service, QuestionHistoryService history) {
         this.service = service;
+        this.history = history;
     }
 
     @ModelAttribute
@@ -60,6 +64,27 @@ public class QuestionController {
     @GetMapping("/questions/{id}")
     ApiResponse<Detail> detail(@PathVariable long id, @RequestParam long courseId) {
         return ApiResponse.of(service.detail(courseId, id));
+    }
+
+    @GetMapping("/questions/{id}/versions")
+    ApiResponse<QuestionHistory.Page> versions(@PathVariable long id, @RequestParam long courseId,
+                                               @RequestParam(defaultValue = "1") int page,
+                                               @RequestParam(defaultValue = "20") int pageSize,
+                                               @RequestParam(required = false) Integer beforeVersion) {
+        return ApiResponse.of(history.list(courseId, id, page, pageSize, beforeVersion));
+    }
+
+    @GetMapping("/questions/{id}/versions/{version}")
+    ApiResponse<QuestionHistory.Detail> version(@PathVariable long id, @RequestParam long courseId,
+                                                @PathVariable String version) {
+        if (!version.matches("[1-9][0-9]{0,9}")) throw ApiException.invalid("版本号不合法");
+        int number;
+        try {
+            number = Integer.parseInt(version);
+        } catch (NumberFormatException e) {
+            throw ApiException.invalid("版本号不合法");
+        }
+        return ApiResponse.of(history.detail(courseId, id, number));
     }
 
     @PatchMapping("/questions/{id}")

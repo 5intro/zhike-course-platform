@@ -6,11 +6,12 @@ interface Props {
   item: Summary;
   typeName: string;
   preview: () => void;
+  history: () => void;
   edit?: () => void;
   changeStatus?: () => void;
 }
 
-export default function QuestionRow({ item, typeName, preview, edit, changeStatus }: Props) {
+export default function QuestionRow({ item, typeName, preview, history, edit, changeStatus }: Props) {
   return <Card size="small" className="question-row">
     <div className="question-row-content">
       <Space size={[0, 4]} wrap>
@@ -23,6 +24,7 @@ export default function QuestionRow({ item, typeName, preview, edit, changeStatu
     </div>
     <Space className="question-row-actions" wrap>
       <Button onClick={preview}>预览</Button>
+      <Button onClick={history}>历史版本</Button>
       {edit && <Button onClick={edit}>编辑</Button>}
       {changeStatus && <Button danger={item.status === 'AVAILABLE'} onClick={changeStatus}>
         {questionStatusAction(item.status).label}
