@@ -12,6 +12,7 @@ export interface Section {
 const sections: readonly Section[] = [
   { path: '/admin/users', title: '账号管理', roles: ['ADMIN'] },
   { path: '/courses', title: '我的课程', roles: ['TEACHER', 'STUDENT'] },
+  { path: '/experiments', title: '实验与评测', roles: ['TEACHER', 'STUDENT'] },
   { path: '/classes', title: '班级与学生', roles: ['TEACHER'] },
   { path: '/student-imports', title: '名单导入', roles: ['TEACHER'] },
   { path: '/account', title: '个人中心', roles: ['ADMIN', 'TEACHER', 'STUDENT'] },

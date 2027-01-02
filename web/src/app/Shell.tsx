@@ -1,5 +1,5 @@
 import { App, Avatar, Button, Menu, Space, Tag } from 'antd';
-import { BookOutlined, TeamOutlined, ImportOutlined, UserOutlined, LogoutOutlined } from '@ant-design/icons';
+import { BookOutlined, CodeOutlined, TeamOutlined, ImportOutlined, UserOutlined, LogoutOutlined } from '@ant-design/icons';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { forgetSession, logout, useAuth } from '../shared/auth/AuthProvider';
@@ -9,6 +9,7 @@ import { sectionForPath, visibleSections } from './navigation';
 const icons = new Map([
   ['/admin/users', <TeamOutlined/>],
   ['/courses', <BookOutlined/>],
+  ['/experiments', <CodeOutlined/>],
   ['/classes', <TeamOutlined/>],
   ['/student-imports', <ImportOutlined/>],
   ['/account', <UserOutlined/>],
