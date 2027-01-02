@@ -9,8 +9,8 @@ const paths = (role, mustChangePassword) =>
 
 test('each role lands on an available page and sees only its own entries', () => {
   assert.deepEqual(paths('ADMIN'), ['/admin/users', '/account']);
-  assert.deepEqual(paths('STUDENT'), ['/courses', '/account']);
-  assert.deepEqual(paths('TEACHER'), ['/courses', '/classes', '/student-imports', '/account']);
+  assert.deepEqual(paths('STUDENT'), ['/courses', '/exams', '/account']);
+  assert.deepEqual(paths('TEACHER'), ['/courses', '/exams', '/classes', '/student-imports', '/account']);
   for (const role of ['ADMIN', 'TEACHER', 'STUDENT']) {
     assert.ok(paths(role).includes(homeFor(role)));
     assert.ok(sectionForPath(homeFor(role)).roles.includes(role));
@@ -26,6 +26,8 @@ test('initial password change leaves only account navigation', () => {
 
 test('section selection respects path boundaries and deep links', () => {
   assert.equal(sectionForPath('/courses/42')?.path, '/courses');
+  assert.equal(sectionForPath('/exams/5/attempts/9')?.path, '/exams');
+  assert.equal(sectionForPath('/exams/5')?.roles.includes('ADMIN'), false);
   assert.equal(sectionForPath('/Classes/03/')?.path, '/classes');
   assert.equal(sectionForPath('/classes-extra'), undefined);
   assert.equal(sectionForPath('/admin/users')?.roles.includes('STUDENT'), false);

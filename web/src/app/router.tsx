@@ -13,6 +13,11 @@ const Course = lazy(() => import('../modules/course/pages/CoursePage'));
 const Classes = lazy(() => import('../modules/classroom/pages/ClassesPage'));
 const Classroom = lazy(() => import('../modules/classroom/pages/ClassPage'));
 const Import = lazy(() => import('../modules/classroom/pages/ImportPage'));
+const Exams = lazy(() => import('../modules/exam/pages/ExamsPage'));
+const Exam = lazy(() => import('../modules/exam/pages/ExamDetailPage'));
+const ExamEditor = lazy(() => import('../modules/exam/pages/ExamEditorPage'));
+const ExamAttempt = lazy(() => import('../modules/exam/pages/ExamAttemptPage'));
+const ExamReview = lazy(() => import('../modules/exam/pages/ExamReviewPage'));
 const wait = (node: ReactNode) => <Suspense fallback={<Loading/>}>{node}</Suspense>;
 function Guard({ role }: { role?: string }) {
   const { user, loading, error } = useAuth();
@@ -36,7 +41,11 @@ export const router = createBrowserRouter([
   { element: <Guard/>, children: [{ element: <Shell/>, children: [
     { index: true, element: <Home/> }, { path: 'account', element: wait(<Account/>) },
     { path: 'courses', element: wait(<Courses/>) }, { path: 'courses/:id', element: wait(<Course/>) },
+    { path: 'exams', element: wait(<Exams/>) }, { path: 'exams/:id', element: wait(<Exam/>) },
+    { element: <Guard role="STUDENT"/>, children: [{ path: 'exams/:id/attempts/:attemptId', element: wait(<ExamAttempt/>) }] },
     { element: <Guard role="TEACHER"/>, children: [
+      { path: 'exams/new', element: wait(<ExamEditor/>) }, { path: 'exams/:id/edit', element: wait(<ExamEditor/>) },
+      { path: 'exams/:id/review', element: wait(<ExamReview/>) },
       { path: 'classes', element: wait(<Classes/>) }, { path: 'classes/:id', element: wait(<Classroom/>) }, { path: 'student-imports', element: wait(<Import/>) },
     ] },
     { element: <Guard role="ADMIN"/>, children: [{ path: 'admin/users', element: wait(<Users/>) }] },
