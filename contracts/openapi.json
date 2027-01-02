@@ -4700,6 +4700,155 @@
           }
         }
       }
+    },
+    "/courses/{id}/knowledge-graph": {
+      "get": {
+        "summary": "读取课程知识图谱",
+        "description": "返回同一课程的一致快照，包含停用知识点及保留关系。归档课程遵循现有课程可见性。",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}}
+        ],
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeGraph"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/courses/{id}/knowledge-nodes/{nodeId}": {
+      "get": {
+        "summary": "读取同课程知识点详情",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}},
+          {"name": "nodeId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}}
+        ],
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeNode"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/knowledge-chapters": {
+      "post": {
+        "summary": "新增课程章节",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": {"type": "string"}, "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/KnowledgeChapterInput"}}}},
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeChapter"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "重复、版本或状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/knowledge-chapters/{chapterId}": {
+      "patch": {
+        "summary": "按版本更新同课程章节",
+        "description": "课程归属固定，旧编辑版本返回 409。",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "chapterId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}},
+          {"name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": {"type": "string"}, "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"allOf": [{"$ref": "#/components/schemas/KnowledgeChapterInput"}, {"required": ["version"]}]}}}},
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeChapter"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "重复、版本或状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/knowledge-nodes": {
+      "post": {
+        "summary": "新增课程知识点",
+        "description": "所属章节必须属于请求课程。",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": {"type": "string"}, "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/KnowledgeNodeInput"}}}},
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeNode"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "重复、版本或状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/knowledge-nodes/{nodeId}": {
+      "patch": {
+        "summary": "按版本更新同课程知识点",
+        "description": "课程归属固定。停用保留原关系及历史引用。旧编辑版本返回 409。",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "nodeId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}},
+          {"name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": {"type": "string"}, "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"allOf": [{"$ref": "#/components/schemas/KnowledgeNodeInput"}, {"required": ["version"]}]}}}},
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeNode"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "重复、版本或状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/knowledge-edges": {
+      "post": {
+        "summary": "新增先修或相关关系",
+        "description": "先修方向为起点先于终点。两个端点必须属于同一课程且均已启用。拒绝重复、自环及先修环路。",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": {"type": "string"}, "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/KnowledgeEdgeInput"}}}},
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/KnowledgeEdge"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "重复、版本或状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/knowledge-edges/{edgeId}": {
+      "delete": {
+        "summary": "删除同课程知识点关系",
+        "security": [{"session": []}],
+        "parameters": [
+          {"name": "edgeId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}},
+          {"name": "courseId", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"}},
+          {"name": "X-CSRF-TOKEN", "in": "header", "required": true, "schema": {"type": "string"}, "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"}
+        ],
+        "responses": {
+          "200": {"description": "成功", "content": {"application/json": {"schema": {"type": "object", "required": ["data", "requestId"], "properties": {"data": {"$ref": "#/components/schemas/Flags"}, "requestId": {"type": "string"}}}}}},
+          "400": {"description": "字段或格式错误", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "身份失效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "权限或CSRF检查失败", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "对象不存在或不可见", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "重复、版本或状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
     }
   },
   "components": {
@@ -5811,6 +5960,91 @@
           "pageSize"
         ],
         "additionalProperties": false
+      },
+      "KnowledgeChapter": {
+        "type": "object",
+        "required": ["id", "name", "sortOrder", "version"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "name": {"type": "string", "minLength": 1, "maxLength": 120},
+          "sortOrder": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+          "version": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+        }
+      },
+      "KnowledgeNode": {
+        "type": "object",
+        "required": ["id", "chapterId", "name", "description", "status", "version"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "chapterId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "name": {"type": "string", "minLength": 1, "maxLength": 120},
+          "description": {"type": "string", "maxLength": 2000},
+          "status": {"type": "string", "enum": ["ACTIVE", "INACTIVE"]},
+          "version": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+        }
+      },
+      "KnowledgeEdge": {
+        "type": "object",
+        "required": ["id", "sourceId", "targetId", "kind"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "sourceId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "targetId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "kind": {"type": "string", "enum": ["PREREQUISITE", "RELATED"]}
+        }
+      },
+      "KnowledgeGraph": {
+        "type": "object",
+        "required": ["courseId", "courseStatus", "viewer", "chapters", "nodes", "edges"],
+        "properties": {
+          "courseId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "courseStatus": {"type": "string", "enum": ["DRAFT", "OPEN", "ARCHIVED"]},
+          "viewer": {
+            "type": "object",
+            "description": "本次图谱请求实际获得访问授权的登录身份",
+            "required": ["id", "role"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+              "role": {"type": "string", "enum": ["TEACHER", "STUDENT"]}
+            }
+          },
+          "chapters": {"type": "array", "items": {"$ref": "#/components/schemas/KnowledgeChapter"}},
+          "nodes": {"type": "array", "items": {"$ref": "#/components/schemas/KnowledgeNode"}},
+          "edges": {"type": "array", "items": {"$ref": "#/components/schemas/KnowledgeEdge"}}
+        }
+      },
+      "KnowledgeChapterInput": {
+        "type": "object",
+        "required": ["courseId", "name", "sortOrder"],
+        "properties": {
+          "courseId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "name": {"type": "string", "minLength": 1, "maxLength": 120},
+          "sortOrder": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+          "version": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+        }
+      },
+      "KnowledgeNodeInput": {
+        "type": "object",
+        "required": ["courseId", "chapterId", "name", "description", "status"],
+        "properties": {
+          "courseId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "chapterId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "name": {"type": "string", "minLength": 1, "maxLength": 120},
+          "description": {"type": "string", "maxLength": 2000},
+          "status": {"type": "string", "enum": ["ACTIVE", "INACTIVE"]},
+          "version": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+        }
+      },
+      "KnowledgeEdgeInput": {
+        "type": "object",
+        "required": ["courseId", "sourceId", "targetId", "kind"],
+        "properties": {
+          "courseId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "sourceId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "targetId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+          "kind": {"type": "string", "enum": ["PREREQUISITE", "RELATED"]}
+        }
       }
     }
   }
