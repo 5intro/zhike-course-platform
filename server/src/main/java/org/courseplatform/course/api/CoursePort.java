@@ -3,6 +3,9 @@ package org.courseplatform.course.api;
 public interface CoursePort {
     CourseView visible(long id);
 
+    /** Rechecks visibility after taking the course lock in the caller's write transaction. */
+    CourseView visibleForUpdate(long id);
+
     /** A locking call must run inside the caller's write transaction. */
     CourseView requireTeacher(long id, boolean lock);
 

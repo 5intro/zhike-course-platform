@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 
 @Component
@@ -16,6 +17,11 @@ public class KnowledgeScope implements KnowledgePort, CourseDeletionGuard {
 
     public KnowledgeScope(KnowledgeMapper mapper) {
         this.mapper = mapper;
+    }
+
+    @Override
+    public List<ActivePoint> activePoints(long courseId) {
+        return mapper.activePoints(courseId);
     }
 
     @Override

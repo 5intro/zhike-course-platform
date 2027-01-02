@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+import org.courseplatform.knowledge.api.KnowledgePort.ActivePoint;
 import org.courseplatform.knowledge.application.KnowledgeGraph.Chapter;
 import org.courseplatform.knowledge.application.KnowledgeGraph.Edge;
 import org.courseplatform.knowledge.application.KnowledgeGraph.EdgeKind;
@@ -27,6 +28,12 @@ public interface KnowledgeMapper {
 
     @Select("SELECT " + NODE_FIELDS + " FROM knowledge_node WHERE course_id=#{course} ORDER BY chapter_id,id")
     List<Node> nodes(long course);
+
+    @Select("""
+            SELECT id::text AS id, name FROM knowledge_node
+            WHERE course_id=#{course} AND status='ACTIVE' ORDER BY name, knowledge_node.id
+            """)
+    List<ActivePoint> activePoints(long course);
 
     @Select("SELECT " + EDGE_FIELDS + " FROM knowledge_edge WHERE course_id=#{course} ORDER BY id")
     List<Edge> edges(long course);

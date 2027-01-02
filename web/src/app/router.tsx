@@ -19,6 +19,10 @@ const QuestionBank = lazy(() => import('../modules/question/pages/QuestionBankPa
 const Classes = lazy(() => import('../modules/classroom/pages/ClassesPage'));
 const Classroom = lazy(() => import('../modules/classroom/pages/ClassPage'));
 const Import = lazy(() => import('../modules/classroom/pages/ImportPage'));
+const Experiments = lazy(() => import('../modules/experiment/pages/ExperimentsPage'));
+const Experiment = lazy(() => import('../modules/experiment/pages/ExperimentPage'));
+const ExperimentEditor = lazy(() => import('../modules/experiment/pages/ExperimentEditorPage'));
+const ExperimentGrades = lazy(() => import('../modules/experiment/pages/ExperimentGradesPage'));
 const wait = (node: ReactNode) => element(Suspense, { fallback: element(Loading) }, node);
 function Guard({ role }: { role?: Role }) {
   const { user, loading, error } = useAuth();
@@ -53,9 +57,14 @@ export const router = createBrowserRouter([
     { index: true, element: element(Home) }, { path: 'account', element: wait(element(Account)) },
     { path: 'courses', element: wait(element(Courses)) }, { path: 'courses/:id', element: wait(element(Course)) },
     { path: knowledgeRoutePattern, element: wait(element(Knowledge)) },
+    { path: 'experiments', element: wait(element(Experiments)) },
+    { path: 'experiments/:id', element: wait(element(Experiment)) },
     { element: element(Guard, { role: 'TEACHER' }), children: [
       { path: questionCoursesPath, element: wait(element(Courses, { key: 'question-courses', mode: 'questions' })) },
       { path: courseQuestionRoute, element: wait(element(QuestionBank)) },
+      { path: 'experiments/new', element: wait(element(ExperimentEditor)) },
+      { path: 'experiments/:id/edit', element: wait(element(ExperimentEditor)) },
+      { path: 'experiments/:id/grades', element: wait(element(ExperimentGrades)) },
       { path: 'classes', element: wait(element(Classes)) }, { path: 'classes/:id', element: wait(element(Classroom)) }, { path: 'student-imports', element: wait(element(Import)) },
     ] },
     { element: element(Guard, { role: 'ADMIN' }), children: [{ path: 'admin/users', element: wait(element(Users)) }] },

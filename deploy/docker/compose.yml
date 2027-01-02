@@ -39,6 +39,9 @@ services:
       BOOTSTRAP_ADMIN_ENABLED: ${BOOTSTRAP_ADMIN_ENABLED:-false}
       BOOTSTRAP_ADMIN_USER: ${BOOTSTRAP_ADMIN_USER:-admin}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      LAB_RUNNER_ENABLED: ${LAB_RUNNER_ENABLED:-false}
+      LAB_RUNNER_ORIGIN: ${LAB_RUNNER_ORIGIN:-}
+      LAB_RUNNER_BEARER: ${LAB_RUNNER_BEARER:-}
     networks: [edge, data]
     read_only: true
     tmpfs: ["/tmp:size=96m,mode=1777"]

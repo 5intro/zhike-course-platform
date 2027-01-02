@@ -1,0 +1,23 @@
+[Unit]
+Description=Isolated course C judge
+After=network-online.target zhikejudge.slice
+Wants=network-online.target
+BindsTo=zhikejudge.slice
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/course-judge/runner
+EnvironmentFile=/etc/course-runner/runner.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/course-judge/runner/judge.py
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=90s
+Delegate=yes
+MemoryHigh=450M
+MemoryMax=510M
+TasksMax=96
+
+[Install]
+WantedBy=default.target

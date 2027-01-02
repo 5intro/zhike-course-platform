@@ -3,7 +3,7 @@
   "info": {
     "title": "知课 · 教学平台接口合同",
     "version": "0.1.0",
-    "description": "身份、课程、班级、导入与教师题库的源码合同。真实数据库联调待验收。JSON ID始终为字符串。"
+    "description": "身份、课程、班级、名单导入、教师题库、课程知识图谱与实验评测接口。评测代理仅在独立隔离验证并启用后接收任务。JSON 中的实体 ID 为十进制字符串。"
   },
   "servers": [
     {
@@ -5104,6 +5104,1245 @@
           "409": {"description": "重复、版本或状态冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
+    },
+    "/experiments": {
+      "get": {
+        "summary": "按课程分页查询可见实验",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "courseId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabSummaryPage"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ErrorTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErrorQueueLimit"
+          }
+        }
+      },
+      "post": {
+        "summary": "教师创建实验草稿",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,100}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabDetail"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ErrorTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErrorQueueLimit"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErrorLabUnavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/experiments/{id}": {
+      "get": {
+        "summary": "查询实验详情；学生只能获取公开样例",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabDetail"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ErrorTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErrorQueueLimit"
+          }
+        }
+      },
+      "put": {
+        "summary": "教师保存实验草稿或建立修订草稿",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabDetail"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ErrorTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErrorQueueLimit"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErrorLabUnavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabEdit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/experiments/knowledge-points": {
+      "get": {
+        "summary": "查询实验可绑定的课程知识点",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "courseId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LabKnowledgePoint"
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ErrorTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErrorQueueLimit"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErrorLabUnavailable"
+          }
+        }
+      }
+    },
+    "/experiments/{id}/publish": {
+      "post": {
+        "summary": "发布并冻结实验版本、用例和学生名单",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,100}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabDetail"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ErrorTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErrorQueueLimit"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErrorLabUnavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabPublish"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/experiments/{id}/runs": {
+      "post": {
+        "summary": "保存公开样例运行任务",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,100}$"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "已持久化，查询 Location 获取进度",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabSubmission"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "提交状态查询路径"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ErrorTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErrorQueueLimit"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErrorLabUnavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabSend"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/experiments/{id}/submissions": {
+      "post": {
+        "summary": "保存正式隐藏用例评测任务",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,100}$"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "已持久化，查询 Location 获取进度",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabSubmission"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "提交状态查询路径"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ErrorTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErrorQueueLimit"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErrorLabUnavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabSend"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "教师按实验查询提交历史",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "studentId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabSubmissionPage"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ErrorTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErrorQueueLimit"
+          }
+        }
+      }
+    },
+    "/experiments/{id}/my-submissions": {
+      "get": {
+        "summary": "学生查询本人提交历史",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SAMPLE",
+                "FORMAL"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabSubmissionPage"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ErrorTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErrorQueueLimit"
+          }
+        }
+      }
+    },
+    "/experiments/{id}/grades": {
+      "get": {
+        "summary": "教师查询应参加学生的正式提交成绩",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabGradePage"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ErrorTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErrorQueueLimit"
+          }
+        }
+      }
+    },
+    "/lab-submissions/{id}": {
+      "get": {
+        "summary": "查询授权提交及评测结果，过滤隐藏输入、输出和期望",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabSubmission"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ErrorTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErrorQueueLimit"
+          }
+        }
+      }
+    },
+    "/lab-submissions/{id}/version": {
+      "get": {
+        "summary": "课程教师查看指定评测记录使用的冻结题目和用例",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabFrozenSubmissionVersion"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          }
+        },
+        "description": "由提交绑定的已发布版本派生。样例记录仅返回公开用例，正式记录仅返回隐藏用例。学生不可读取此接口。"
+      }
+    },
+    "/lab-submissions/{id}/rejudge": {
+      "post": {
+        "summary": "教师从已完成提交发起有审计的重评",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "先GET /auth/csrf取得。登录、登出及改密后重新获取。"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,100}$"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "已持久化，查询 Location 获取进度",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabSubmission"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "提交状态查询路径"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ErrorConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/ErrorTooLarge"
+          },
+          "429": {
+            "$ref": "#/components/responses/ErrorQueueLimit"
+          },
+          "503": {
+            "$ref": "#/components/responses/ErrorLabUnavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabRejudge"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6422,6 +7661,1195 @@
           "sourceId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
           "targetId": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
           "kind": {"type": "string", "enum": ["PREREQUISITE", "RELATED"]}
+        }
+      },
+      "LabCaseInput": {
+        "type": "object",
+        "properties": {
+          "stdin": {
+            "type": "string",
+            "maxLength": 131072
+          },
+          "expectedOutput": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "PUBLIC",
+              "HIDDEN"
+            ]
+          }
+        },
+        "required": [
+          "stdin",
+          "expectedOutput",
+          "visibility"
+        ],
+        "additionalProperties": false
+      },
+      "LabCaseView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "stdin": {
+            "type": "string",
+            "maxLength": 131072
+          },
+          "expectedOutput": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "PUBLIC",
+              "HIDDEN"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "stdin",
+          "expectedOutput",
+          "visibility"
+        ],
+        "additionalProperties": false
+      },
+      "LabCreate": {
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "opensAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "inputDescription": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "outputDescription": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "timeLimitMs": {
+            "type": "integer",
+            "minimum": 50,
+            "maximum": 5000
+          },
+          "memoryLimitMiB": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 128
+          },
+          "classIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "minItems": 1,
+            "maxItems": 50
+          },
+          "knowledgePointIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "maxItems": 50
+          },
+          "cases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabCaseInput"
+            },
+            "maxItems": 10
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "courseId",
+          "title",
+          "opensAt",
+          "closesAt",
+          "description",
+          "inputDescription",
+          "outputDescription",
+          "timeLimitMs",
+          "memoryLimitMiB",
+          "classIds",
+          "knowledgePointIds",
+          "cases"
+        ],
+        "additionalProperties": false
+      },
+      "LabEdit": {
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "opensAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "inputDescription": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "outputDescription": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "timeLimitMs": {
+            "type": "integer",
+            "minimum": 50,
+            "maximum": 5000
+          },
+          "memoryLimitMiB": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 128
+          },
+          "classIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "minItems": 1,
+            "maxItems": 50
+          },
+          "knowledgePointIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "maxItems": 50
+          },
+          "cases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabCaseInput"
+            },
+            "maxItems": 10
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "courseId",
+          "title",
+          "opensAt",
+          "closesAt",
+          "description",
+          "inputDescription",
+          "outputDescription",
+          "timeLimitMs",
+          "memoryLimitMiB",
+          "classIds",
+          "knowledgePointIds",
+          "cases",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "LabPublish": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "LabSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "courseId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED"
+            ]
+          },
+          "hasDraft": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "experimentVersionId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "publishedVersionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opensAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "highestScore": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "courseId",
+          "title",
+          "status",
+          "hasDraft",
+          "version",
+          "experimentVersionId",
+          "publishedVersionId",
+          "opensAt",
+          "closesAt",
+          "serverTime",
+          "highestScore"
+        ],
+        "additionalProperties": false
+      },
+      "LabDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "courseId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED"
+            ]
+          },
+          "hasDraft": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "experimentVersionId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "publishedVersionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opensAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "highestScore": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "inputDescription": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "outputDescription": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "timeLimitMs": {
+            "type": "integer",
+            "minimum": 50,
+            "maximum": 5000
+          },
+          "memoryLimitMiB": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 128
+          },
+          "classIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "maxItems": 50
+          },
+          "knowledgePointIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "maxItems": 50
+          },
+          "cases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabCaseView"
+            }
+          },
+          "acceptingSubmissions": {
+            "type": "boolean"
+          },
+          "judgeAvailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "courseId",
+          "title",
+          "status",
+          "hasDraft",
+          "version",
+          "experimentVersionId",
+          "publishedVersionId",
+          "opensAt",
+          "closesAt",
+          "serverTime",
+          "highestScore",
+          "description",
+          "inputDescription",
+          "outputDescription",
+          "timeLimitMs",
+          "memoryLimitMiB",
+          "classIds",
+          "knowledgePointIds",
+          "cases",
+          "acceptingSubmissions",
+          "judgeAvailable"
+        ],
+        "additionalProperties": false
+      },
+      "LabKnowledgePoint": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "LabSend": {
+        "type": "object",
+        "properties": {
+          "experimentVersionId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "c"
+            ]
+          },
+          "sourceCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536
+          }
+        },
+        "required": [
+          "experimentVersionId",
+          "language",
+          "sourceCode"
+        ],
+        "additionalProperties": false
+      },
+      "LabRejudge": {
+        "type": "object",
+        "properties": {
+          "experimentVersionId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "experimentVersionId",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "LabFrozenSubmissionVersion": {
+        "type": "object",
+        "properties": {
+          "submissionId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "experimentId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "experimentVersionId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "versionNo": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SAMPLE",
+              "FORMAL"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "inputDescription": {
+            "type": "string"
+          },
+          "outputDescription": {
+            "type": "string"
+          },
+          "opensAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timeLimitMs": {
+            "type": "integer",
+            "minimum": 50,
+            "maximum": 5000
+          },
+          "memoryLimitMiB": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 128
+          },
+          "language": {
+            "type": "string",
+            "const": "c"
+          },
+          "comparatorVersion": {
+            "type": "string",
+            "const": "EXACT_LF_V1"
+          },
+          "cases": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/LabFrozenCase"
+            }
+          }
+        },
+        "required": [
+          "submissionId",
+          "experimentId",
+          "experimentVersionId",
+          "versionNo",
+          "kind",
+          "title",
+          "description",
+          "inputDescription",
+          "outputDescription",
+          "opensAt",
+          "closesAt",
+          "publishedAt",
+          "timeLimitMs",
+          "memoryLimitMiB",
+          "language",
+          "comparatorVersion",
+          "cases"
+        ],
+        "additionalProperties": false
+      },
+      "LabFrozenCase": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "caseNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "PUBLIC",
+              "HIDDEN"
+            ]
+          },
+          "stdin": {
+            "type": "string"
+          },
+          "expectedOutput": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "caseNumber",
+          "visibility",
+          "stdin",
+          "expectedOutput"
+        ],
+        "additionalProperties": false
+      },
+      "LabCaseResult": {
+        "type": "object",
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "caseNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "AC",
+              "WA",
+              "RE",
+              "TLE",
+              "MLE",
+              "OLE"
+            ]
+          },
+          "runTimeMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "peakMemoryKiB": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stdout": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stderr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "caseId",
+          "caseNumber",
+          "verdict",
+          "runTimeMs",
+          "peakMemoryKiB",
+          "stdout",
+          "stderr"
+        ],
+        "additionalProperties": false
+      },
+      "LabSubmission": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "experimentId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "experimentVersionId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "studentId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "studentName": {
+            "type": "string"
+          },
+          "studentNo": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SAMPLE",
+              "FORMAL"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "COMPILING",
+              "RUNNING",
+              "COMPLETED",
+              "INFRA_FAILED",
+              "CANCELLED"
+            ]
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "WA",
+                  "CE",
+                  "RE",
+                  "TLE",
+                  "MLE",
+                  "OLE"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "compileMessage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runTimeMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "peakMemoryKiB": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "caseResults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabCaseResult"
+            }
+          },
+          "sourceCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejudgedFromId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejudgeReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pollAfterMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "statusMessage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "experimentId",
+          "experimentVersionId",
+          "studentId",
+          "studentName",
+          "studentNo",
+          "kind",
+          "status",
+          "verdict",
+          "score",
+          "createdAt",
+          "finishedAt",
+          "compileMessage",
+          "runTimeMs",
+          "peakMemoryKiB",
+          "caseResults",
+          "sourceCode",
+          "rejudgedFromId",
+          "rejudgeReason",
+          "pollAfterMs",
+          "statusMessage"
+        ],
+        "additionalProperties": false
+      },
+      "LabGrade": {
+        "type": "object",
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "studentName": {
+            "type": "string"
+          },
+          "studentNo": {
+            "type": "string"
+          },
+          "highestScore": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latestScore": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "multipleOf": 0.01
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "submissionCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "studentId",
+          "studentName",
+          "studentNo",
+          "highestScore",
+          "latestScore",
+          "submissionCount"
+        ],
+        "additionalProperties": false
+      },
+      "LabSummaryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabSummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "additionalProperties": false
+      },
+      "LabSubmissionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabSubmission"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "additionalProperties": false
+      },
+      "LabGradePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LabGrade"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "responses": {
+      "ErrorInvalidInput": {
+        "description": "字段或格式错误",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ErrorUnauthenticated": {
+        "description": "身份失效",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ErrorForbidden": {
+        "description": "权限或CSRF检查失败",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ErrorNotFound": {
+        "description": "对象不存在或不可见",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ErrorConflict": {
+        "description": "重复、版本或状态冲突",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ErrorTooLarge": {
+        "description": "输入超过上限",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ErrorQueueLimit": {
+        "description": "请求频率或系统并发受限",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "ErrorLabUnavailable": {
+        "description": "依赖或评测代理暂不可用",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
         }
       }
     }

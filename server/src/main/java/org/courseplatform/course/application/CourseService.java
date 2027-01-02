@@ -39,6 +39,14 @@ public class CourseService implements CoursePort {
         if(!teacher && !student) throw ApiException.missing(); return c;
     }
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public CourseView visibleForUpdate(long id) {
+        visible(id);
+        if (courses.lock(id) == null) throw ApiException.missing();
+        return visible(id);
+    }
+
+    @Override
     public CourseView requireTeacher(long id, boolean lock) {
         var actor = CurrentUser.get();
         actor.require("TEACHER");
