@@ -1,0 +1,7 @@
+[Unit]
+Description=Course judge payload accounting
+
+[Slice]
+CPUAccounting=yes
+MemoryAccounting=yes
+TasksAccounting=yes

@@ -122,6 +122,7 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         sandbox = Sandbox(os.environ['JUDGE_IMAGE'], directory, os.environ['JUDGE_APPROVAL_FILE'])
         sandbox.recover()
+        sandbox.preflight()
         store = Store(directory)
         store.recover()
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

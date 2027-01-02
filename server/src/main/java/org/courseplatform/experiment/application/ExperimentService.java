@@ -145,7 +145,7 @@ public class ExperimentService implements CourseActivityPort.Contributor {
         }
         validateKnowledge(row.courseId(), experiments.knowledgePoints(version.id()));
         var recipients = roster.activeStudents(row.courseId(), experiments.classes(version.id()));
-        if (recipients.isEmpty()) throw ApiException.invalid("所选班级没有有效选课学生");
+        if (recipients.isEmpty()) throw ApiException.conflict("所选班级没有有效选课学生");
         // Keep INSERT under the PostgreSQL parameter limit for large rosters.
         for (int i = 0; i < recipients.size(); i += 500) {
             experiments.addRecipients(version.id(), recipients.subList(i, Math.min(i + 500, recipients.size())));

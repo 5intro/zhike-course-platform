@@ -2,10 +2,10 @@
 import logging
 from pathlib import Path
 import shutil
-import sqlite3
 import threading
 import time
 
+from cgroup import AccountingError
 from sandbox import CleanupError, InfraError, terminal
 
 
@@ -45,6 +45,12 @@ class Worker:
                     # Recovery on restart must prove cleanup before the generation can advance.
                     self.failed.set()
                     logging.error('Judge stopped accepting jobs because cleanup could not be verified')
+                    return
+                except AccountingError:
+                    # Return no grade and do not release the generation for retry
+                    # until startup checks prove the runtime is ready again.
+                    self.failed.set()
+                    logging.error('Judge stopped accepting jobs due to missing resource accounting')
                     return
                 except InfraError:
                     result = terminal('INFRA_FAILED')

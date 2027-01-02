@@ -1,7 +1,8 @@
 [Unit]
 Description=Isolated course C judge
-After=network-online.target
+After=network-online.target zhikejudge.slice
 Wants=network-online.target
+BindsTo=zhikejudge.slice
 
 [Service]
 Type=simple

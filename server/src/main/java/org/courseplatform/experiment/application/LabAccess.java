@@ -33,7 +33,9 @@ class LabAccess {
     }
 
     CourseView teacherCourse(long id, boolean lock) {
-        return courses.requireTeacher(id, lock);
+        var course = courses.requireTeacher(id, lock);
+        // A grant may change while the transaction waits for the course row.
+        return lock ? courses.requireTeacher(id, false) : course;
     }
 
     /** Global lock order is course, experiment, then queue gate or submission row. */

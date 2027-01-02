@@ -59,8 +59,14 @@ class LabPostgresTest {
         var form = new Edit("" + course, "加法", "完成程序", "整数", "结果", now.minusMinutes(1), now.plusHours(1),
                 500, 32, List.of("" + cls), List.of(),
                 List.of(new CaseInput("public", "sum", PUBLIC), new CaseInput("hidden", "secret", HIDDEN)), null);
+        assertKnowledgeDependencyFailsClosed(teacher, course, form);
         var draft = as(teacher, "TEACHER", () -> experiments.create(form, "create"));
         long experiment = Long.parseLong(draft.id());
+        db.update("UPDATE enrollment SET active=false WHERE course_id=? AND student_id=?", course, student);
+        assertEquals(409, assertThrows(ApiException.class, () -> as(teacher, "TEACHER", () ->
+                experiments.publish(experiment, new Publish(draft.version()), "publish"))).status);
+        assertNull(db.queryForObject("SELECT published_version_id FROM experiment WHERE id=?", Long.class, experiment));
+        db.update("UPDATE enrollment SET active=true WHERE course_id=? AND student_id=?", course, student);
         var published = as(teacher, "TEACHER", () -> experiments.publish(experiment, new Publish(draft.version()), "publish"));
         var publicDetail = as(student, "STUDENT", () -> experiments.detail(experiment));
         assertEquals(List.of(PUBLIC), publicDetail.cases().stream().map(CaseView::visibility).toList());
@@ -124,6 +130,18 @@ class LabPostgresTest {
         assertNull(result.caseResults().getFirst().stderr());
         assertEquals(new BigDecimal("100.00"), as(teacher, "TEACHER", () ->
                 submissions.grades(experiment, 1, 20)).items().getFirst().highestScore());
+    }
+
+    private void assertKnowledgeDependencyFailsClosed(long teacher, long course, Edit form) {
+        var catalog = assertThrows(ApiException.class, () -> as(teacher, "TEACHER", () -> experiments.knowledgePoints(course)));
+        assertEquals(503, catalog.status);
+        assertEquals("KNOWLEDGE_UNAVAILABLE", catalog.code);
+        var withBinding = new Edit(form.courseId(), form.title(), form.description(), form.inputDescription(),
+                form.outputDescription(), form.opensAt(), form.closesAt(), form.timeLimitMs(), form.memoryLimitMiB(),
+                form.classIds(), List.of("1"), form.cases(), null);
+        var create = assertThrows(ApiException.class, () -> as(teacher, "TEACHER", () -> experiments.create(withBinding, "create")));
+        assertEquals("KNOWLEDGE_UNAVAILABLE", create.code);
+        assertEquals(0L, db.queryForObject("SELECT COUNT(*) FROM experiment WHERE course_id=?", Long.class, course));
     }
 
     private long user(String role) {
