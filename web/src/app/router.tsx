@@ -1,9 +1,11 @@
-import { lazy, Suspense, type ReactNode } from 'react';
-import { Navigate, Outlet, createBrowserRouter, useLocation } from 'react-router-dom';
+import { createElement as element, Fragment, lazy, Suspense, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Navigate, Outlet, createBrowserRouter, matchPath, useLocation } from 'react-router-dom';
 import { useAuth } from '../shared/auth/AuthProvider';
 import { Failure, Loading } from '../shared/ui/Feedback';
-import Shell from './Shell';
 import { loadAssignmentDetail, loadAssignmentList, loadNewAssignment } from '../modules/assignment/public';
+import { knowledgeAuthRecovery, knowledgeRoutePattern } from '../modules/knowledge/public';
+import Shell from './Shell';
 import { courseQuestionRoute, questionCoursesPath } from '../modules/question/public';
 import { homeFor, redirectForAccess, type Role } from './navigation';
 import '../modules/question/pages/question-entry.css';
@@ -13,6 +15,7 @@ const Account = lazy(() => import('../modules/identity/pages/AccountPage'));
 const Users = lazy(() => import('../modules/identity/pages/UsersPage'));
 const Courses = lazy(() => import('../modules/course/pages/CoursesPage'));
 const Course = lazy(() => import('../modules/course/pages/CoursePage'));
+const Knowledge = lazy(() => import('../modules/knowledge/pages/KnowledgePage'));
 const QuestionBank = lazy(() => import('../modules/question/pages/QuestionBankPage'));
 const Classes = lazy(() => import('../modules/classroom/pages/ClassesPage'));
 const Classroom = lazy(() => import('../modules/classroom/pages/ClassPage'));
@@ -20,33 +23,49 @@ const Import = lazy(() => import('../modules/classroom/pages/ImportPage'));
 const AssignmentList = lazy(loadAssignmentList);
 const AssignmentDetail = lazy(loadAssignmentDetail);
 const NewAssignment = lazy(loadNewAssignment);
-const wait = (node: ReactNode) => <Suspense fallback={<Loading/>}>{node}</Suspense>;
+const wait = (node: ReactNode) => element(Suspense, { fallback: element(Loading) }, node);
 function Guard({ role }: { role?: Role }) {
   const { user, loading, error } = useAuth();
   const { pathname } = useLocation();
-  if (loading) return <Loading/>;
-  if (error) return <Failure error={error} retry={() => window.location.reload()}/>;
+  const knowledge = !role && !!matchPath(knowledgeRoutePattern, pathname);
+  const recovering = knowledgeAuthRecovery(knowledge, user, error);
+  if (loading) return element(Loading);
+  if (error && !recovering) return knowledge
+    ? element(KnowledgeSessionRetry, { error })
+    : element(Failure, { error, retry: () => window.location.reload() });
   const redirect = redirectForAccess(pathname, user, role);
-  return redirect ? <Navigate to={redirect} replace/> : <Outlet/>;
+  if (redirect) return element(Navigate, { to: redirect, replace: true });
+  // Keep only the graph workspace mounted through a recoverable global auth error.
+  if (knowledge) return element(Fragment, null,
+    element('div', { hidden: recovering }, element(Outlet)),
+    recovering && element(KnowledgeSessionRetry, { error }));
+  return element(Outlet);
+}
+function KnowledgeSessionRetry({ error }: { error: unknown }) {
+  const cache = useQueryClient();
+  return element(Failure, { error, retry: () => {
+    void cache.refetchQueries({ queryKey: ['me'], exact: true }, { cancelRefetch: false });
+  } });
 }
 function Home() {
   const { user } = useAuth();
-  return <Navigate to={user ? homeFor(user.role, user.mustChangePassword) : '/login'} replace/>;
+  return element(Navigate, { to: user ? homeFor(user.role, user.mustChangePassword) : '/login', replace: true });
 }
 export const router = createBrowserRouter([
-  { path: '/login', element: wait(<Login/>) },
-  { element: <Guard/>, children: [{ element: <Shell/>, children: [
-    { index: true, element: <Home/> }, { path: 'account', element: wait(<Account/>) },
-    { path: 'courses', element: wait(<Courses/>) }, { path: 'courses/:id', element: wait(<Course/>) },
-    { path: 'courses/:courseId/assignments', element: wait(<AssignmentList/>) },
-    { path: 'courses/:courseId/assignments/:assignmentId', element: wait(<AssignmentDetail/>) },
-    { element: <Guard role="TEACHER"/>, children: [
-      { path: 'courses/:courseId/assignments/new', element: wait(<NewAssignment/>) },
-      { path: questionCoursesPath, element: wait(<Courses key="question-courses" mode="questions"/>) },
-      { path: courseQuestionRoute, element: wait(<QuestionBank/>) },
-      { path: 'classes', element: wait(<Classes/>) }, { path: 'classes/:id', element: wait(<Classroom/>) }, { path: 'student-imports', element: wait(<Import/>) },
+  { path: '/login', element: wait(element(Login)) },
+  { element: element(Guard), children: [{ element: element(Shell), children: [
+    { index: true, element: element(Home) }, { path: 'account', element: wait(element(Account)) },
+    { path: 'courses', element: wait(element(Courses)) }, { path: 'courses/:id', element: wait(element(Course)) },
+    { path: knowledgeRoutePattern, element: wait(element(Knowledge)) },
+    { path: 'courses/:courseId/assignments', element: wait(element(AssignmentList)) },
+    { path: 'courses/:courseId/assignments/:assignmentId', element: wait(element(AssignmentDetail)) },
+    { element: element(Guard, { role: 'TEACHER' }), children: [
+      { path: 'courses/:courseId/assignments/new', element: wait(element(NewAssignment)) },
+      { path: questionCoursesPath, element: wait(element(Courses, { key: 'question-courses', mode: 'questions' })) },
+      { path: courseQuestionRoute, element: wait(element(QuestionBank)) },
+      { path: 'classes', element: wait(element(Classes)) }, { path: 'classes/:id', element: wait(element(Classroom)) }, { path: 'student-imports', element: wait(element(Import)) },
     ] },
-    { element: <Guard role="ADMIN"/>, children: [{ path: 'admin/users', element: wait(<Users/>) }] },
-    { path: '*', element: <Navigate to="/" replace/> },
+    { element: element(Guard, { role: 'ADMIN' }), children: [{ path: 'admin/users', element: wait(element(Users)) }] },
+    { path: '*', element: element(Navigate, { to: '/', replace: true }) },
   ] }] },
 ]);

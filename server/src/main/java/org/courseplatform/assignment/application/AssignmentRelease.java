@@ -50,7 +50,7 @@ public class AssignmentRelease {
         }
         if (Integer.valueOf(expectedVersion).equals(assignment.publishedVersion())) return queries.draftView(assignment, course.status());
         if (roster == null || knowledge == null) {
-            throw new ApiException(503, "ASSIGNMENT_RELEASE_UNAVAILABLE", "发布所需的有效名单和知识点校验尚未接通");
+            throw new ApiException(503, "ASSIGNMENT_RELEASE_UNAVAILABLE", "发布所需的有效名单或知识点校验尚未接通");
         }
         var version = assignments.version(id, expectedVersion);
         knowledge.validate(courseId, assignments.knowledge(id, expectedVersion));
