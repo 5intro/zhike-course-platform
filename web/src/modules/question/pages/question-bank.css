@@ -1,0 +1,77 @@
+.question-bank .list-toolbar {
+  flex-wrap: wrap;
+}
+
+.question-bank .ant-select {
+  min-width: 128px;
+  max-width: 100%;
+}
+
+.question-row {
+  margin-bottom: 12px;
+}
+
+.question-row .ant-card-body,
+.question-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.question-row-content {
+  min-width: 0;
+}
+
+.question-row-actions {
+  flex-shrink: 0;
+}
+
+.question-row p,
+.question-preview p,
+.question-status-stem {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.question-row p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 10px 0 0;
+}
+
+.question-preview h2 {
+  font-size: 16px;
+  margin-top: 24px;
+}
+
+.question-status-stem {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: 600;
+}
+
+.question-revision-note,
+.question-editor-feedback {
+  margin-bottom: 16px;
+}
+
+.question-option .ant-form-item {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 680px) {
+  .question-row .ant-card-body {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .question-row-actions {
+    justify-content: flex-end;
+  }
+}
