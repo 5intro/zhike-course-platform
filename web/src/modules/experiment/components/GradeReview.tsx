@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import { Failure, Loading } from '../../../shared/ui/Feedback';
 import { labApi, labKeys } from '../api';
 import { pollSubmission, requestFor, type ActionRequest, type ExperimentDetail } from '../model';
+import FrozenVersionReview from './FrozenVersionReview';
 import SubmissionResult from './SubmissionResult';
 
 export default function GradeReview({ userId, experiment, selectedId, onClose, onSelect }: {
@@ -45,6 +46,10 @@ export default function GradeReview({ userId, experiment, selectedId, onClose, o
       : !submission ? <Alert type="warning" showIcon message="这条记录不属于当前实验。"/>
       : <>
         <SubmissionResult submission={submission}/>
+        <FrozenVersionReview userId={userId} submission={submission}/>
+        {submission.rejudgedFromId && <Button type="link" onClick={() => onSelect(submission.rejudgedFromId!)}>
+          查看原提交及判分依据
+        </Button>}
         {submission.kind === 'FORMAL' && submission.status === 'COMPLETED' && target && <>
           <h2 className="lab-section-title">重评</h2>
           <p className="lab-prose">使用已发布版本 {target} 新建评测记录，保留原结果与重评原因。</p>

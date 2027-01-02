@@ -17,7 +17,8 @@ public interface ExperimentMapper {
     record Experiment(long id, long courseId, int revision, Long draftVersionId, Long publishedVersionId) {}
     record Version(long id, long experimentId, int versionNo, String title, String description,
                    String inputDescription, String outputDescription, OffsetDateTime opensAt,
-                   OffsetDateTime closesAt, int timeLimitMs, int memoryLimitMiB, OffsetDateTime publishedAt) {}
+                   OffsetDateTime closesAt, int timeLimitMs, int memoryLimitMiB, String language,
+                   String comparatorVersion, OffsetDateTime publishedAt) {}
     record TestCase(long id, int caseNumber, Visibility visibility, String stdin, String expectedOutput) {}
 
     String EXPERIMENT_FIELDS = "e.id,e.course_id,e.revision,e.draft_version_id,e.published_version_id";
@@ -45,7 +46,7 @@ public interface ExperimentMapper {
     long count(@Param("course") long course, @Param("actor") long actor, @Param("teacher") boolean teacher);
 
     @Select("SELECT id,experiment_id,version_no,title,description,input_description,output_description,opens_at," +
-            "closes_at,time_limit_ms,memory_limit_mib,published_at FROM experiment_version WHERE id=#{id}")
+            "closes_at,time_limit_ms,memory_limit_mib,language,comparator_version,published_at FROM experiment_version WHERE id=#{id}")
     Version version(long id);
 
     @Select(value = """

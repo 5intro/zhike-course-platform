@@ -7,6 +7,7 @@ import org.courseplatform.experiment.application.ExperimentService;
 import org.courseplatform.experiment.application.LabSubmissionService;
 import org.courseplatform.platform.web.ApiResponse;
 import org.courseplatform.platform.web.PageResult;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -92,6 +93,11 @@ public class ExperimentController {
     @GetMapping("/lab-submissions/{id}")
     ApiResponse<Submission> submission(@PathVariable long id) {
         return ApiResponse.of(submissions.detail(id));
+    }
+
+    @GetMapping("/lab-submissions/{id}/version")
+    ResponseEntity<ApiResponse<FrozenSubmissionVersion>> frozenVersion(@PathVariable long id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.of(submissions.frozenVersion(id)));
     }
 
     @PostMapping("/lab-submissions/{id}/rejudge")

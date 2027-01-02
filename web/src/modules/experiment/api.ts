@@ -1,6 +1,6 @@
 import { api } from '../../shared/http/client';
 import type { PageResult } from '../../shared/http/client';
-import type { ExperimentDetail, ExperimentInput, ExperimentSummary, Grade, KnowledgePoint, Submission, SubmissionKind } from './model';
+import type { ExperimentDetail, ExperimentInput, ExperimentSummary, FrozenSubmissionVersion, Grade, KnowledgePoint, Submission, SubmissionKind } from './model';
 
 export const labKeys = {
   all: (userId: string) => ['lab', userId] as const,
@@ -11,6 +11,8 @@ export const labKeys = {
   histories: (userId: string, id: string) => ['lab', userId, 'history', id] as const,
   latestFormal: (userId: string, id: string) => ['lab', userId, 'history', id, 'latest-formal'] as const,
   submission: (userId: string, experimentId: string, id: string | null) => ['lab', userId, 'submission', experimentId, id] as const,
+  frozenVersion: (userId: string, experimentId: string, submissionId: string) =>
+    ['lab', userId, 'frozen-version', experimentId, submissionId] as const,
   grades: (userId: string, id: string, page: number) => ['lab', userId, 'grades', id, page] as const,
   gradePages: (userId: string, id: string) => ['lab', userId, 'grades', id] as const,
 };
@@ -34,6 +36,8 @@ export const labApi = {
       method: 'POST', headers: keyed(key), body: { experimentVersionId, language: 'c', sourceCode },
     }),
   submission: (id: string, signal: AbortSignal) => api<Submission>(`/lab-submissions/${id}`, { signal }),
+  frozenVersion: (id: string, signal: AbortSignal) =>
+    api<FrozenSubmissionVersion>(`/lab-submissions/${id}/version`, { signal }),
   history: (id: string, teacher: boolean, page: number, signal: AbortSignal, studentId?: string) =>
     api<PageResult<Submission>>(
       `/experiments/${id}/${teacher ? 'submissions' : 'my-submissions'}?${new URLSearchParams({

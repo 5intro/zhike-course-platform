@@ -118,6 +118,27 @@ public class LabSubmissionService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public FrozenSubmissionVersion frozenVersion(long id) {
+        CurrentUser.get().require("TEACHER");
+        var reference = submissions.versionReference(id);
+        if (reference == null) throw ApiException.missing();
+        var experiment = access.teacherExperiment(reference.experimentId(), false);
+        var version = experiments.version(reference.experimentVersionId());
+        if (version == null || version.experimentId() != experiment.id() || version.publishedAt() == null) {
+            throw ApiException.missing();
+        }
+        var visibility = reference.kind() == Kind.SAMPLE ? Visibility.PUBLIC : Visibility.HIDDEN;
+        var cases = experiments.cases(version.id(), false, visibility).stream()
+                .map(row -> new FrozenCase(Long.toString(row.id()), row.caseNumber(), row.visibility(),
+                        row.stdin(), row.expectedOutput()))
+                .toList();
+        return new FrozenSubmissionVersion(Long.toString(id), Long.toString(experiment.id()), Long.toString(version.id()),
+                version.versionNo(), reference.kind(), version.title(), version.description(), version.inputDescription(),
+                version.outputDescription(), version.opensAt(), version.closesAt(), version.publishedAt(),
+                version.timeLimitMs(), version.memoryLimitMiB(), version.language(), version.comparatorVersion(), cases);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<Submission> mine(long id, Kind kind, int page, int size) {
         var student = CurrentUser.get().id();
         access.studentExperiment(id);

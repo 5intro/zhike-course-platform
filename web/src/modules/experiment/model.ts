@@ -53,6 +53,26 @@ export interface ExperimentDetail extends ExperimentSummary {
   judgeAvailable: boolean;
 }
 
+export interface FrozenSubmissionVersion {
+  submissionId: string;
+  experimentId: string;
+  experimentVersionId: string;
+  versionNo: number;
+  kind: SubmissionKind;
+  title: string;
+  description: string;
+  inputDescription: string;
+  outputDescription: string;
+  opensAt: string;
+  closesAt: string;
+  publishedAt: string;
+  timeLimitMs: number;
+  memoryLimitMiB: number;
+  language: 'c';
+  comparatorVersion: string;
+  cases: (CaseInput & { id: string; caseNumber: number })[];
+}
+
 export interface CaseResult {
   caseId: string;
   caseNumber: number;

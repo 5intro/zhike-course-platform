@@ -21,6 +21,8 @@ public interface LabSubmissionMapper {
                OffsetDateTime createdAt, OffsetDateTime finishedAt, String compileMessage, Integer runTimeMs,
                Integer peakMemoryKiB, String sourceCode, Long rejudgedFromId, String rejudgeReason, Issue runnerIssue) {}
 
+    record VersionReference(long experimentId, long experimentVersionId, Kind kind) {}
+
     String FIELDS = """
             s.id,s.experiment_id,s.experiment_version_id,s.student_id,u.display_name AS student_name,u.student_no,
             s.kind,s.status,s.verdict,s.score,s.created_at,s.finished_at,
@@ -47,6 +49,9 @@ public interface LabSubmissionMapper {
     @Select("SELECT " + FIELDS + ",s.source_code,s.compile_message FROM lab_submission s " +
             "JOIN app_user u ON u.id=s.student_id WHERE s.id=#{id}")
     Row find(long id);
+
+    @Select("SELECT experiment_id,experiment_version_id,kind FROM lab_submission WHERE id=#{id}")
+    VersionReference versionReference(long id);
 
     @Select("SELECT " + FIELDS + ",NULL::text AS source_code,NULL::text AS compile_message " + HISTORY +
             " ORDER BY s.id DESC LIMIT #{limit} OFFSET #{offset}")

@@ -4912,6 +4912,73 @@
         }
       }
     },
+    "/lab-submissions/{id}/version": {
+      "get": {
+        "summary": "课程教师查看指定评测记录使用的冻结题目和用例",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/LabFrozenSubmissionVersion"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ErrorInvalidInput"
+          },
+          "401": {
+            "$ref": "#/components/responses/ErrorUnauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/ErrorForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ErrorNotFound"
+          }
+        },
+        "description": "由提交绑定的已发布版本派生。样例记录仅返回公开用例，正式记录仅返回隐藏用例。学生不可读取此接口。"
+      }
+    },
     "/lab-submissions/{id}/rejudge": {
       "post": {
         "summary": "教师从已完成提交发起有审计的重评",
@@ -6184,6 +6251,138 @@
         "required": [
           "experimentVersionId",
           "reason"
+        ],
+        "additionalProperties": false
+      },
+      "LabFrozenSubmissionVersion": {
+        "type": "object",
+        "properties": {
+          "submissionId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "experimentId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "experimentVersionId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "versionNo": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "SAMPLE",
+              "FORMAL"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "inputDescription": {
+            "type": "string"
+          },
+          "outputDescription": {
+            "type": "string"
+          },
+          "opensAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timeLimitMs": {
+            "type": "integer",
+            "minimum": 50,
+            "maximum": 5000
+          },
+          "memoryLimitMiB": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 128
+          },
+          "language": {
+            "type": "string",
+            "const": "c"
+          },
+          "comparatorVersion": {
+            "type": "string",
+            "const": "EXACT_LF_V1"
+          },
+          "cases": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/LabFrozenCase"
+            }
+          }
+        },
+        "required": [
+          "submissionId",
+          "experimentId",
+          "experimentVersionId",
+          "versionNo",
+          "kind",
+          "title",
+          "description",
+          "inputDescription",
+          "outputDescription",
+          "opensAt",
+          "closesAt",
+          "publishedAt",
+          "timeLimitMs",
+          "memoryLimitMiB",
+          "language",
+          "comparatorVersion",
+          "cases"
+        ],
+        "additionalProperties": false
+      },
+      "LabFrozenCase": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "caseNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "PUBLIC",
+              "HIDDEN"
+            ]
+          },
+          "stdin": {
+            "type": "string"
+          },
+          "expectedOutput": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "caseNumber",
+          "visibility",
+          "stdin",
+          "expectedOutput"
         ],
         "additionalProperties": false
       },

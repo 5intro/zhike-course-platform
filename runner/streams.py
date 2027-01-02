@@ -7,7 +7,8 @@ import signal
 import subprocess
 import time
 
-OUTPUT_LIMIT = 64 * 1024
+from protocol import OUTPUT_LIMIT
+
 POLL_SECONDS = 0.020
 
 

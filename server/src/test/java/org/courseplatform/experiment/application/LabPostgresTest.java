@@ -130,6 +130,55 @@ class LabPostgresTest {
         assertNull(result.caseResults().getFirst().stderr());
         assertEquals(new BigDecimal("100.00"), as(teacher, "TEACHER", () ->
                 submissions.grades(experiment, 1, 20)).items().getFirst().highestScore());
+
+        var secondPublication = as(teacher, "TEACHER", () ->
+                experiments.publish(experiment, new Publish(revised.version()), "publish-revised"));
+        verifyFrozenGradingBasis(teacher, student, submitted, secondPublication);
+    }
+
+    private void verifyFrozenGradingBasis(long teacher, long student, Submission original, Detail current) {
+        long id = Long.parseLong(original.id());
+        var version = as(teacher, "TEACHER", () -> submissions.frozenVersion(id));
+        assertEquals(original.id(), version.submissionId());
+        assertEquals(original.experimentVersionId(), version.experimentVersionId());
+        assertEquals(1, version.versionNo());
+        assertEquals("加法", version.title());
+        assertEquals("c", version.language());
+        assertEquals("EXACT_LF_V1", version.comparatorVersion());
+        assertEquals(List.of(HIDDEN), version.cases().stream().map(FrozenCase::visibility).toList());
+        assertEquals("hidden", version.cases().getFirst().stdin());
+        assertEquals("secret", version.cases().getFirst().expectedOutput());
+        assertEquals(2, version.cases().getFirst().caseNumber());
+
+        assertEquals(401, assertThrows(ApiException.class, () -> submissions.frozenVersion(id)).status);
+        assertEquals(403, assertThrows(ApiException.class,
+                () -> as(student, "STUDENT", () -> submissions.frozenVersion(id))).status);
+        long otherTeacher = user("TEACHER");
+        assertEquals(404, assertThrows(ApiException.class,
+                () -> as(otherTeacher, "TEACHER", () -> submissions.frozenVersion(id))).status);
+        assertEquals(404, assertThrows(ApiException.class,
+                () -> as(teacher, "TEACHER", () -> submissions.frozenVersion(Long.MAX_VALUE))).status);
+
+        var rejudged = as(teacher, "TEACHER", () -> submissions.rejudge(id,
+                new Rejudge(current.experimentVersionId(), "按已发布测试集修订重评"), "rejudge"));
+        assertEquals(original.id(), rejudged.rejudgedFromId());
+        var rejudgeVersion = as(teacher, "TEACHER", () -> submissions.frozenVersion(Long.parseLong(rejudged.id())));
+        assertEquals(2, rejudgeVersion.versionNo());
+        assertEquals(current.experimentVersionId(), rejudgeVersion.experimentVersionId());
+        assertEquals("next", rejudgeVersion.cases().getFirst().expectedOutput());
+
+        var claim = queue.claim(true);
+        assertNotNull(claim);
+        assertEquals(rejudged.id(), Long.toString(claim.job().id()));
+        var expected = mapper.cases(Long.parseLong(rejudgeVersion.experimentVersionId()), false, HIDDEN);
+        var fact = new RunnerPort.CaseFact(Long.toString(expected.getFirst().id()), RunnerPort.Outcome.OK,
+                "secret\n", "", 8, 96);
+        queue.completed(claim, LabJudge.grade(FORMAL, expected,
+                new RunnerPort.Result(RunnerPort.JobStatus.COMPLETED, null, null, List.of(fact))));
+        assertEquals(new BigDecimal("0.00"), as(teacher, "TEACHER", () ->
+                submissions.detail(Long.parseLong(rejudged.id()))).score());
+        assertEquals(new BigDecimal("100.00"), as(teacher, "TEACHER", () -> submissions.detail(id)).score());
+        assertEquals(version, as(teacher, "TEACHER", () -> submissions.frozenVersion(id)));
     }
 
     private void assertKnowledgeDependencyFailsClosed(long teacher, long course, Edit form) {

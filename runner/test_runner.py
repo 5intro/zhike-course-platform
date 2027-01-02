@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import unittest
 
-from protocol import validate
+from protocol import COMPILE_DIAGNOSTIC_LIMIT, OUTPUT_LIMIT, case_result, diagnostic, encode, validate
 from sandbox import terminal
 from store import Store
 
@@ -32,6 +32,29 @@ class ProtocolTest(unittest.TestCase):
 
     def test_valid_contract(self):
         self.assertEqual(validate(job())['memoryLimitMiB'], 64)
+
+
+class OutputProtocolTest(unittest.TestCase):
+    def test_maximum_invalid_stdout_is_run_error_not_replacement_text(self):
+        case = case_result('1', 'OK', b'\xff' * OUTPUT_LIMIT, b'\xfe' * OUTPUT_LIMIT, 27, 200)
+        self.assertEqual(case['outcome'], 'RE')
+        self.assertEqual(case['stdout'], '')
+        self.assertTrue(case['stderr'].startswith('Program stdout must be valid UTF-8.'))
+        self.assertLessEqual(len(case['stderr'].encode()), OUTPUT_LIMIT)
+        self.assertLessEqual(len(encode(case)), OUTPUT_LIMIT + 256)
+
+    def test_valid_utf8_at_byte_limit_is_left_unchanged_for_matching(self):
+        raw = b'a' * (OUTPUT_LIMIT - 3) + '\ufffd'.encode()
+        case = case_result('1', 'OK', raw, b'', 27, 200)
+        self.assertEqual(case['outcome'], 'OK')
+        self.assertEqual(case['stdout'].encode(), raw)
+
+    def test_existing_outcome_survives_malformed_diagnostics(self):
+        case = case_result('1', 'OLE', b'\x80' * OUTPUT_LIMIT, b'', 700, 300)
+        self.assertEqual(case['outcome'], 'OLE')
+        self.assertLessEqual(len(case['stdout'].encode()), OUTPUT_LIMIT)
+        self.assertLessEqual(len(diagnostic(b'\xfe' * OUTPUT_LIMIT, COMPILE_DIAGNOSTIC_LIMIT).encode()),
+                             COMPILE_DIAGNOSTIC_LIMIT)
 
 
 class StoreTest(unittest.TestCase):

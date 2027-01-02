@@ -13,7 +13,8 @@ from cgroup import (
     Accounting, AccountingError, CPU_PERIOD_USEC, CPU_QUOTA_USEC, SLICE,
     cgroup_path, dedicated_slice, require_empty, verify_controls,
 )
-from streams import OUTPUT_LIMIT, bounded_process
+from protocol import COMPILE_DIAGNOSTIC_LIMIT, OUTPUT_LIMIT, case_result, diagnostic
+from streams import bounded_process
 
 PODMAN = '/usr/bin/podman'
 LABEL = 'org.courseplatform.judge=lab-v1'
@@ -195,7 +196,7 @@ class Sandbox:
             if status in ('TLE', 'MLE'):
                 return terminal('INFRA_FAILED')
             return terminal('COMPLETED', verdict='OLE' if status == 'OLE' else 'CE',
-                            message=stderr.decode(errors='replace')[:8192])
+                            message=diagnostic(stderr, COMPILE_DIAGNOSTIC_LIMIT))
         if not binary.startswith(b'\x7fELF'):
             raise InfraError('Compiler did not return an executable')
         running()
@@ -215,8 +216,7 @@ class Sandbox:
                     pids=16, stdout_limit=OUTPUT_LIMIT, cancelled=cancelled)
                 if status == 'CANCELLED':
                     return terminal('CANCELLED')
-                results.append({'caseId': case['caseId'], 'outcome': status, 'stdout': out.decode(errors='replace'),
-                                'stderr': err.decode(errors='replace'), 'runTimeMs': elapsed, 'peakMemoryKiB': peak})
+                results.append(case_result(case['caseId'], status, out, err, elapsed, peak))
         return terminal('COMPLETED', cases=results)
 
 

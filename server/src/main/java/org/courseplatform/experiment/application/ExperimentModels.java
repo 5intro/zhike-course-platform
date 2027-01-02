@@ -57,6 +57,15 @@ public final class ExperimentModels {
 
     public record CaseView(String id, String stdin, String expectedOutput, Visibility visibility) {}
 
+    public record FrozenCase(String id, int caseNumber, Visibility visibility, String stdin, String expectedOutput) {}
+
+    public record FrozenSubmissionVersion(String submissionId, String experimentId, String experimentVersionId,
+                                          int versionNo, Kind kind, String title, String description,
+                                          String inputDescription, String outputDescription,
+                                          OffsetDateTime opensAt, OffsetDateTime closesAt, OffsetDateTime publishedAt,
+                                          int timeLimitMs, int memoryLimitMiB, String language, String comparatorVersion,
+                                          List<FrozenCase> cases) {}
+
     public record Detail(String id, String courseId, String title, String status, boolean hasDraft, int version,
                          String experimentVersionId, String publishedVersionId, OffsetDateTime opensAt,
                          OffsetDateTime closesAt, OffsetDateTime serverTime, BigDecimal highestScore,

@@ -3,6 +3,8 @@ import json
 import re
 
 MAX_BODY = 4 * 1024 * 1024
+OUTPUT_LIMIT = 64 * 1024
+COMPILE_DIAGNOSTIC_LIMIT = 8192
 ACTIVE = ('QUEUED', 'COMPILING', 'RUNNING')
 ROUTE = re.compile(r'/internal/jobs/([a-f0-9]{64})(/cancel)?')
 DECIMAL_ID = re.compile(r'[1-9][0-9]{0,18}')
@@ -10,6 +12,26 @@ DECIMAL_ID = re.compile(r'[1-9][0-9]{0,18}')
 
 def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'), sort_keys=True).encode()
+
+
+def diagnostic(raw, limit):
+    encoded = raw.decode('utf-8', errors='replace').encode('utf-8')
+    # The input to this decode is valid except for a possible split final character.
+    return encoded[:limit].decode('utf-8', errors='ignore')
+
+
+def case_result(case_id, outcome, stdout, stderr, elapsed, peak):
+    if outcome == 'OK':
+        try:
+            output = stdout.decode('utf-8')
+        except UnicodeDecodeError:
+            outcome = 'RE'
+            output = ''
+            stderr = b'Program stdout must be valid UTF-8.\n' + stderr
+    else:
+        output = diagnostic(stdout, OUTPUT_LIMIT)
+    return {'caseId': case_id, 'outcome': outcome, 'stdout': output,
+            'stderr': diagnostic(stderr, OUTPUT_LIMIT), 'runTimeMs': elapsed, 'peakMemoryKiB': peak}
 
 
 def validate(value):
