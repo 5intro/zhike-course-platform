@@ -10,6 +10,7 @@ import { examApi } from '../api';
 import { QuestionStem } from '../components/Paper';
 import { displayDate, hasAnswer, type Attempt } from '../model';
 import { AnswerInput } from '../components/AnswerInput';
+import { UnsavedExamAnswers } from '../components/UnsavedExamAnswers';
 import { useAttemptSession } from '../hooks/useAttemptSession';
 import '../exam.css';
 
@@ -22,9 +23,11 @@ function clockText(ms: number) {
 function AttemptWorkspace({ initial, refresh }: { initial: Attempt; refresh: () => Promise<Attempt> }) {
   const [current, setCurrent] = useState(0);
   const { attempt, remaining, editable, busy, dirtyCount, completed, lastSaved, answerFor, edit,
-    problem, conflict, save, reset, submit } = useAttemptSession({ initial, refresh });
+    problem, conflict, save, flush, reset, submit, unsavedAtDeadline } = useAttemptSession({ initial, refresh });
   const question = attempt.questions[current];
   return <>
+    <UnsavedExamAnswers count={dirtyCount} busy={busy || submit.isPending}
+      canSave={editable && !conflict && !submit.isPending} flush={flush}/>
     <Link to={`/exams/${attempt.examId}`} className="back-link">← 返回考试</Link>
     <PageHeader title={attempt.status === 'SUBMITTED' ? '交卷记录' : '在线作答'} status={
       <StatusTag label={attempt.status === 'SUBMITTED' ? '已封存' : '作答中'} color="green"/>}/>
@@ -32,6 +35,8 @@ function AttemptWorkspace({ initial, refresh }: { initial: Attempt; refresh: () 
       <div className="exam-stack">
         {attempt.status === 'SUBMITTED' && <Alert type="success" showIcon message={attempt.submitReason === 'TIMEOUT' ? '考试到期，答案已封存' : '已交卷'}
           description={`交卷时间 ${displayDate(attempt.submittedAt)}。成绩发布后可从考试详情查看。`}/>}
+        {unsavedAtDeadline > 0 && <Alert type="warning" showIcon
+          message={`到期时有 ${unsavedAtDeadline} 道题的修改未保存，已按最后成功保存的答案封存。`}/>}
         {question && <Card title={`第 ${current + 1} 题 / 共 ${attempt.questions.length} 题`}>
           <QuestionStem question={question}/>
           <AnswerInput question={question} value={answerFor(question.id)} edit={value => edit(question.id, value)} disabled={!editable || submit.isPending}/>
