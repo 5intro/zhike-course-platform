@@ -2,6 +2,7 @@ package org.courseplatform.experiment.application;
 
 import org.courseplatform.experiment.application.ExperimentModels.*;
 import org.courseplatform.bootstrap.CoursePlatformApplication;
+import org.courseplatform.experiment.api.ExperimentKnowledgePort.Point;
 import org.courseplatform.experiment.infrastructure.ExperimentMapper;
 import org.courseplatform.identity.api.CurrentUser;
 import org.courseplatform.platform.web.ApiException;
@@ -59,15 +60,21 @@ class LabPostgresTest {
         var form = new Edit("" + course, "加法", "完成程序", "整数", "结果", now.minusMinutes(1), now.plusHours(1),
                 500, 32, List.of("" + cls), List.of(),
                 List.of(new CaseInput("public", "sum", PUBLIC), new CaseInput("hidden", "secret", HIDDEN)), null);
-        assertKnowledgeDependencyFailsClosed(teacher, course, form);
-        var draft = as(teacher, "TEACHER", () -> experiments.create(form, "create"));
+        var point = verifyKnowledgeScope(teacher, student, course, form);
+        var boundForm = withKnowledge(form, List.of(Long.toString(point)));
+        var draft = as(teacher, "TEACHER", () -> experiments.create(boundForm, "create"));
         long experiment = Long.parseLong(draft.id());
         db.update("UPDATE enrollment SET active=false WHERE course_id=? AND student_id=?", course, student);
         assertEquals(409, assertThrows(ApiException.class, () -> as(teacher, "TEACHER", () ->
                 experiments.publish(experiment, new Publish(draft.version()), "publish"))).status);
         assertNull(db.queryForObject("SELECT published_version_id FROM experiment WHERE id=?", Long.class, experiment));
         db.update("UPDATE enrollment SET active=true WHERE course_id=? AND student_id=?", course, student);
+        db.update("UPDATE knowledge_node SET status='INACTIVE' WHERE id=?", point);
+        assertEquals("INVALID_INPUT", assertThrows(ApiException.class, () -> as(teacher, "TEACHER", () ->
+                experiments.publish(experiment, new Publish(draft.version()), "publish"))).code);
+        db.update("UPDATE knowledge_node SET status='ACTIVE' WHERE id=?", point);
         var published = as(teacher, "TEACHER", () -> experiments.publish(experiment, new Publish(draft.version()), "publish"));
+        assertEquals(boundForm.knowledgePointIds(), published.knowledgePointIds());
         var publicDetail = as(student, "STUDENT", () -> experiments.detail(experiment));
         assertEquals(List.of(PUBLIC), publicDetail.cases().stream().map(CaseView::visibility).toList());
         db.update("INSERT INTO class_member(class_id,student_id) VALUES (?,?)", cls, outsider);
@@ -76,7 +83,7 @@ class LabPostgresTest {
 
         var edit = new Edit(form.courseId(), "加法修订", form.description(), form.inputDescription(), form.outputDescription(),
                 form.opensAt(), form.closesAt(), form.timeLimitMs(), form.memoryLimitMiB(), form.classIds(),
-                form.knowledgePointIds(), List.of(new CaseInput("next", "next", HIDDEN)), published.version());
+                boundForm.knowledgePointIds(), List.of(new CaseInput("next", "next", HIDDEN)), published.version());
         var revised = as(teacher, "TEACHER", () -> experiments.update(experiment, edit));
         assertTrue(revised.hasDraft());
         assertNotEquals(published.experimentVersionId(), revised.experimentVersionId());
@@ -181,16 +188,38 @@ class LabPostgresTest {
         assertEquals(version, as(teacher, "TEACHER", () -> submissions.frozenVersion(id)));
     }
 
-    private void assertKnowledgeDependencyFailsClosed(long teacher, long course, Edit form) {
-        var catalog = assertThrows(ApiException.class, () -> as(teacher, "TEACHER", () -> experiments.knowledgePoints(course)));
-        assertEquals(503, catalog.status);
-        assertEquals("KNOWLEDGE_UNAVAILABLE", catalog.code);
-        var withBinding = new Edit(form.courseId(), form.title(), form.description(), form.inputDescription(),
-                form.outputDescription(), form.opensAt(), form.closesAt(), form.timeLimitMs(), form.memoryLimitMiB(),
-                form.classIds(), List.of("1"), form.cases(), null);
-        var create = assertThrows(ApiException.class, () -> as(teacher, "TEACHER", () -> experiments.create(withBinding, "create")));
-        assertEquals("KNOWLEDGE_UNAVAILABLE", create.code);
+    private long verifyKnowledgeScope(long teacher, long student, long course, Edit form) {
+        long foreignCourse = id("INSERT INTO course(code,term,title) VALUES (?,'TEST','其他课') RETURNING id",
+                UUID.randomUUID().toString());
+        long active = knowledgeNode(course, "ACTIVE");
+        long inactive = knowledgeNode(course, "INACTIVE");
+        long foreign = knowledgeNode(foreignCourse, "ACTIVE");
+        assertEquals(List.of(new Point(Long.toString(active), "测试知识点")),
+                as(teacher, "TEACHER", () -> experiments.knowledgePoints(course)));
+        assertEquals(403, assertThrows(ApiException.class,
+                () -> as(student, "STUDENT", () -> experiments.knowledgePoints(course))).status);
+        assertEquals(404, assertThrows(ApiException.class,
+                () -> as(teacher, "TEACHER", () -> experiments.knowledgePoints(foreignCourse))).status);
+        for (long invalid : List.of(inactive, foreign)) {
+            var invalidForm = withKnowledge(form, List.of(Long.toString(invalid)));
+            var create = assertThrows(ApiException.class,
+                    () -> as(teacher, "TEACHER", () -> experiments.create(invalidForm, "invalid-knowledge")));
+            assertEquals("INVALID_INPUT", create.code);
+        }
         assertEquals(0L, db.queryForObject("SELECT COUNT(*) FROM experiment WHERE course_id=?", Long.class, course));
+        return active;
+    }
+
+    private long knowledgeNode(long course, String status) {
+        long chapter = id("INSERT INTO chapter(course_id,name,sort_order) VALUES (?,'章节',0) RETURNING id", course);
+        return id("INSERT INTO knowledge_node(course_id,chapter_id,name,status) VALUES (?,?,'测试知识点',?) RETURNING id",
+                course, chapter, status);
+    }
+
+    private static Edit withKnowledge(Edit form, List<String> points) {
+        return new Edit(form.courseId(), form.title(), form.description(), form.inputDescription(),
+                form.outputDescription(), form.opensAt(), form.closesAt(), form.timeLimitMs(), form.memoryLimitMiB(),
+                form.classIds(), points, form.cases(), form.version());
     }
 
     private long user(String role) {
