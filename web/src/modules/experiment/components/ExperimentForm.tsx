@@ -18,6 +18,10 @@ interface Props {
 
 const emptyCase = { visibility: 'PUBLIC' as const, stdin: '', expectedOutput: '' };
 const dateRules = [{ required: true, message: '请选择北京时间' }];
+const fieldNames = [
+  'courseId', 'title', 'classIds', 'opensAt', 'closesAt', 'description', 'inputDescription',
+  'outputDescription', 'timeLimitMs', 'memoryLimitMiB', 'knowledgePointIds', 'cases',
+] as const satisfies readonly (keyof ExperimentInput)[];
 
 export default function ExperimentForm({ userId, experiment, initialCourseId }: Props) {
   const [form] = Form.useForm<ExperimentInput>();
@@ -55,7 +59,8 @@ export default function ExperimentForm({ userId, experiment, initialCourseId }: 
     },
     onError: error => {
       if (error instanceof ApiError && error.fieldErrors) {
-        form.setFields(Object.entries(error.fieldErrors).map(([name, message]) => ({ name, errors: [message] })));
+        const fields = error.fieldErrors;
+        form.setFields(fieldNames.flatMap(name => fields[name] ? [{ name, errors: [fields[name]] }] : []));
       }
     },
     onSettled: () => { saving.current = false; },
