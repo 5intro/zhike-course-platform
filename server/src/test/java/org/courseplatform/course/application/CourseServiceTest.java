@@ -1,5 +1,7 @@
 package org.courseplatform.course.application;
 
+import org.courseplatform.course.api.CourseActivityPort;
+import org.courseplatform.course.api.CoursePort;
 import org.courseplatform.course.api.CourseView;
 import org.courseplatform.course.infrastructure.CourseMapper;
 import org.courseplatform.identity.api.CurrentUser;
@@ -7,6 +9,8 @@ import org.courseplatform.platform.audit.AuditLog;
 import org.courseplatform.platform.web.ApiException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -47,6 +51,7 @@ class CourseServiceTest {
 
         assertEquals(404, assertThrows(ApiException.class, () -> service.requireWritableTeacher(2)).status);
         assertEquals(404, assertThrows(ApiException.class, () -> service.visible(2)).status);
+        assertEquals(404, assertThrows(ApiException.class, () -> service.requireOpenForPublication(2)).status);
         verify(mapper, never()).lock(anyLong());
     }
 
@@ -63,6 +68,7 @@ class CourseServiceTest {
         assertEquals("ARCHIVED", service.visible(2).status());
         assertEquals(404, assertThrows(ApiException.class, () -> service.visible(2)).status);
         assertEquals(403, assertThrows(ApiException.class, () -> service.requireWritableTeacher(2)).status);
+        assertEquals(403, assertThrows(ApiException.class, () -> service.requireOpenForPublication(2)).status);
         verify(mapper, never()).lock(anyLong());
     }
 
@@ -98,13 +104,66 @@ class CourseServiceTest {
     }
 
     @Test
-    void blockersPreventArchiveWrite() {
+    void publicationReturnsOpenCourseReadAfterLockAndTeachingRecheck() {
         login("TEACHER");
         var mapper = mock(CourseMapper.class);
         teachingCourse(mapper, "OPEN");
-        var service = new CourseService(mapper, id -> List.of("考试待阅卷"), mock(AuditLog.class), List.of());
+        CoursePort port = new CourseService(mapper, id -> List.of(), mock(AuditLog.class), List.of());
+
+        assertEquals(course("OPEN"), port.requireOpenForPublication(2));
+        var order = inOrder(mapper);
+        order.verify(mapper).isTeacher(2, 1);
+        order.verify(mapper).lock(2);
+        order.verify(mapper).isTeacher(2, 1);
+        order.verify(mapper).byId(2);
+        verifyNoMoreInteractions(mapper);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DRAFT", "ARCHIVED"})
+    void publicationRejectsNonOpenCourseReadAfterLock(String status) {
+        login("TEACHER");
+        var mapper = mock(CourseMapper.class);
+        teachingCourse(mapper, status);
+        var service = new CourseService(mapper, id -> List.of(), mock(AuditLog.class), List.of());
+
+        assertEquals(409, assertThrows(ApiException.class, () -> service.requireOpenForPublication(2)).status);
+        var order = inOrder(mapper);
+        order.verify(mapper).lock(2);
+        order.verify(mapper).byId(2);
+        verify(mapper, times(1)).byId(2);
+    }
+
+    @Test
+    void publicationHidesCourseWhenTeachingAccessIsLostWhileWaitingForLock() {
+        login("TEACHER");
+        var mapper = mock(CourseMapper.class);
+        when(mapper.isTeacher(2, 1)).thenReturn(true, false);
+        when(mapper.lock(2)).thenReturn(2L);
+        var service = new CourseService(mapper, id -> List.of(), mock(AuditLog.class), List.of());
+
+        assertEquals(404, assertThrows(ApiException.class, () -> service.requireOpenForPublication(2)).status);
+        var order = inOrder(mapper);
+        order.verify(mapper).isTeacher(2, 1);
+        order.verify(mapper).lock(2);
+        order.verify(mapper).isTeacher(2, 1);
+        verify(mapper, never()).byId(anyLong());
+    }
+
+    @Test
+    void blockersPreventArchiveWriteAfterTakingCourseLock() {
+        login("TEACHER");
+        var mapper = mock(CourseMapper.class);
+        var activity = mock(CourseActivityPort.class);
+        teachingCourse(mapper, "OPEN");
+        when(activity.blockers(2)).thenReturn(List.of("考试待阅卷"));
+        var service = new CourseService(mapper, activity, mock(AuditLog.class), List.of());
 
         assertEquals(409, assertThrows(ApiException.class, () -> service.archive(2)).status);
+        var order = inOrder(mapper, activity);
+        order.verify(mapper).lock(2);
+        order.verify(mapper).byId(2);
+        order.verify(activity).blockers(2);
         verify(mapper, never()).status(anyLong(), anyString());
     }
 

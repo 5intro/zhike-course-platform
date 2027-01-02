@@ -12,6 +12,7 @@ import org.courseplatform.platform.web.PageResult;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -55,6 +56,15 @@ public class CourseService implements CoursePort {
         if (course.status().equals("ARCHIVED")) throw ApiException.conflict("归档课程只读");
         return course;
     }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public CourseView requireOpenForPublication(long courseId) {
+        var course = requireTeacher(courseId, true);
+        if (!"OPEN".equals(course.status())) throw ApiException.conflict("只能在开放课程中发布或重新开放活动");
+        return course;
+    }
+
     public PageResult<CourseView> list(int page,int size,String query) {
         var actor=CurrentUser.get(); int offset=PageResult.offset(page,size);
         if(query.length()>120) throw ApiException.invalid("搜索内容过长");

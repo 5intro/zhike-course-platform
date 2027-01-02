@@ -8,4 +8,10 @@ public interface CoursePort {
 
     /** Authorizes teaching and rejects archived courses while holding the course write lock. */
     CourseView requireWritableTeacher(long id);
+
+    /**
+     * Locks the course in the caller's existing write transaction, rechecks teaching access,
+     * and requires the course to be open. Call before publishing or reopening an activity.
+     */
+    CourseView requireOpenForPublication(long courseId);
 }
