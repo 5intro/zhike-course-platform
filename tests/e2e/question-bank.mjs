@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+import { runSmoke } from '../../tools/s1-smoke.mjs';
+
+const preview = new URL(process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173');
+assert(preview.origin === 'http://127.0.0.1:4173' && preview.pathname === '/' &&
+  !preview.username && !preview.password && !preview.search && !preview.hash);
+
+async function login(page, username, password) {
+  await page.goto(preview.origin + '/login');
+  await page.getByLabel('登录名 / 学号').fill(username);
+  await page.getByLabel('密码', { exact: true }).fill(password);
+  await page.getByRole('button', { name: '进入工作台' }).click();
+  await page.getByRole('heading', { name: /^我的课程/ }).waitFor();
+}
+
+export async function manageQuestion(page, fixture) {
+  await login(page, fixture.teacherLogin, fixture.teacherPassword);
+  await page.goto(`${preview.origin}/courses/${fixture.courseId}`);
+  await page.getByRole('link', { name: '题库', exact: true }).click();
+  await page.getByRole('heading', { name: '课程题库' }).waitFor();
+  await page.getByRole('button', { name: '新建试题' }).click();
+  const drawer = page.getByRole('dialog', { name: '新建试题' });
+  await drawer.getByLabel('题型', { exact: true }).click();
+  await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
+    .getByText('判断题', { exact: true }).click();
+  const firstStem = '链表的节点必须连续存放。';
+  const secondStem = '顺序表的元素必须连续存放。';
+  await drawer.getByLabel('题干').fill(firstStem);
+  await drawer.getByRole('radio', { name: '错误' }).check();
+  await drawer.getByRole('button', { name: '保存试题' }).click();
+  const question = stem => page.locator('.question-row').filter({ hasText: stem });
+  await question(firstStem).getByText('草稿', { exact: true }).waitFor();
+  await question(firstStem).getByRole('button', { name: /^启\s*用$/ }).click();
+  await page.getByRole('button', { name: '确认启用' }).click();
+  await question(firstStem).getByText('可用', { exact: true }).waitFor();
+
+  await question(firstStem).getByRole('button', { name: /^编\s*辑$/ }).click();
+  const edit = page.getByRole('dialog', { name: '编辑试题' });
+  assert(await edit.getByRole('radio', { name: '错误' }).isChecked(), '判断题的 false 答案应恢复到表单');
+  await edit.getByLabel('题干').fill(secondStem);
+  await edit.getByRole('radio', { name: '正确' }).check();
+  await edit.getByRole('button', { name: '保存新版本' }).click();
+  await question(secondStem).getByText('第 2 版', { exact: true }).waitFor();
+  await question(secondStem).getByRole('button', { name: /^停\s*用$/ }).click();
+  await page.getByRole('button', { name: '确认停用' }).click();
+  await question(secondStem).getByText('已停用', { exact: true }).waitFor();
+
+  await page.reload();
+  await question(secondStem).getByText('已停用', { exact: true }).waitFor();
+  const response = await page.request.get(`${preview.origin}/api/v1/questions?courseId=${fixture.courseId}&status=DISABLED`);
+  assert.equal(response.status(), 200);
+  const { data } = await response.json();
+  assert.equal(data.total, 1);
+  assert.equal(data.items[0].version, 2);
+}
+
+async function main() {
+  assert(process.argv[2], '传入 CI 中 Playwright 的位置');
+  const fixture = await runSmoke(process.env);
+  const { chromium } = await import(pathToFileURL(process.argv[2]));
+  const browser = await chromium.launch();
+  try {
+    const teacher = await browser.newPage();
+    teacher.setDefaultTimeout(12_000);
+    await manageQuestion(teacher, fixture);
+    const student = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    student.setDefaultTimeout(12_000);
+    await login(student, fixture.studentNo, fixture.studentPassword);
+    const response = await student.request.get(`${preview.origin}/api/v1/questions?courseId=${fixture.courseId}`);
+    assert([403, 404].includes(response.status()), '学生不可读取题库和参考答案');
+    console.log('通过：真实题库创建判断题、启用、修订、停用、刷新及学生权限隔离');
+  } finally {
+    await browser.close();
+  }
+}
+
+if (import.meta.main) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : '题库浏览器验收出错');
+    process.exitCode = 1;
+  }
+}

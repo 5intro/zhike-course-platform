@@ -1,8 +1,9 @@
 import { Drawer, Tag } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { Failure, Loading } from '../../../shared/ui/Feedback';
+import { StatusTag } from '../../../shared/ui/Page';
 import { getPreview } from '../api';
-import { answerLabel, difficulties, type TypeName } from '../model';
+import { answerLabel, difficulties, questionStatuses, type TypeName } from '../model';
 
 interface Props {
   userId: string;
@@ -25,6 +26,7 @@ export default function QuestionPreview({ userId, courseId, id, types, close }: 
       : preview.isFetching || !item ? <Loading/> : <article className="question-preview">
         <Tag>{types.find(t => t.typeCode === item.typeCode)?.displayName}</Tag>
         <Tag>{difficulties[item.difficulty]}</Tag>
+        <StatusTag {...questionStatuses[item.status]}/>
         <span className="muted">第 {item.version} 版</span>
         <h2>题干</h2>
         <p>{item.stem}</p>

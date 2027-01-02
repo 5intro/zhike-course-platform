@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiError, clearCsrf } from '../src/shared/http/client.ts';
-import { createQuestion, getCatalog, getPreview, getQuestions, renameType } from '../src/modules/question/api.ts';
-import { answerLabel, initialAnswer } from '../src/modules/question/model.ts';
+import { changeQuestionStatus, createQuestion, getCatalog, getPreview, getQuestions, isQuestionStateConflict, renameType, reviseQuestion } from '../src/modules/question/api.ts';
+import { answerLabel, draftFromDetail, initialAnswer, questionStatusAction } from '../src/modules/question/model.ts';
 
 const fetchBefore = globalThis.fetch;
 const json = (body, status = 200) => Response.json(body, { status });
@@ -22,13 +22,54 @@ test('catalog, filters and preview stay course scoped and forward cancellation',
     return json({ data: {} });
   };
   await getCatalog('42', signal);
-  await getQuestions('42', { page: 2, q: '甲&乙', typeCode: 'MULTI_CHOICE', difficulty: 'HARD' }, signal);
+  await getQuestions('42', { page: 2, q: '甲&乙', typeCode: 'MULTI_CHOICE', difficulty: 'HARD', status: 'AVAILABLE' }, signal);
   await getPreview('42', '7', signal);
   assert.deepEqual(urls, [
     '/api/v1/courses/42/question-types',
-    '/api/v1/questions?courseId=42&page=2&pageSize=20&q=%E7%94%B2%26%E4%B9%99&typeCode=MULTI_CHOICE&difficulty=HARD',
+    '/api/v1/questions?courseId=42&page=2&pageSize=20&q=%E7%94%B2%26%E4%B9%99&typeCode=MULTI_CHOICE&difficulty=HARD&status=AVAILABLE',
     '/api/v1/questions/7?courseId=42',
   ]);
+});
+
+test('revision submits the loaded version and status and preserves single-choice answer shape', async () => {
+  const current = { ...base, id: '7', version: 3, status: 'AVAILABLE', typeCode: 'SINGLE_CHOICE',
+    explanation: '已有解析', content: { options, answer: ['B'] } };
+  const draft = draftFromDetail(current);
+  assert.equal(draft.answer, 'B');
+  draft.options[0].text = '修改的选项';
+  assert.equal(current.content.options[0].text, '甲');
+
+  globalThis.fetch = async (url, init) => {
+    if (url.endsWith('/csrf')) return json({ data: { headerName: 'X-CSRF-TOKEN', token: 'test' } });
+    assert.equal(url, '/api/v1/questions/7');
+    assert.equal(init.method, 'PATCH');
+    assert.equal(init.headers.get('X-CSRF-TOKEN'), 'test');
+    assert.deepEqual(JSON.parse(init.body), { courseId: '42', ...base, stem: '新题干',
+      typeCode: 'SINGLE_CHOICE', explanation: '已有解析', options: draft.options, answer: ['B'],
+      expectedVersion: 3, expectedStatus: 'AVAILABLE' });
+    return json({ data: { id: '7', version: 4, status: 'AVAILABLE' } });
+  };
+  assert.equal((await reviseQuestion('42', current, { ...draft, stem: '新题干' })).version, 4);
+  assert.equal(draftFromDetail({ ...current, typeCode: 'TRUE_FALSE', content: { answer: false } }).answer, false);
+});
+
+test('status change carries both optimistic tokens and a conflict never replays a write', async () => {
+  let writes = 0;
+  globalThis.fetch = async (url, init) => {
+    if (url.endsWith('/csrf')) return json({ data: { headerName: 'X-CSRF-TOKEN', token: 'test' } });
+    assert.equal(url, '/api/v1/questions/7/status');
+    assert.equal(init.method, 'PATCH');
+    assert.equal(init.headers.get('X-CSRF-TOKEN'), 'test');
+    assert.deepEqual(JSON.parse(init.body), { courseId: '42', expectedVersion: 3, expectedStatus: 'AVAILABLE', status: 'DISABLED' });
+    writes++;
+    return json({ code: 'QUESTION_STATE_CHANGED', message: '已变更', requestId: 'test' }, 409);
+  };
+  const current = { ...base, id: '7', version: 3, status: 'AVAILABLE', typeCode: 'TRUE_FALSE' };
+  await assert.rejects(changeQuestionStatus('42', current, questionStatusAction(current.status).target), isQuestionStateConflict);
+  assert.equal(writes, 1);
+  assert.equal(questionStatusAction('DRAFT').target, 'AVAILABLE');
+  assert.equal(questionStatusAction('DISABLED').target, 'AVAILABLE');
+  assert.equal(isQuestionStateConflict(new ApiError(409, 'CONFLICT', '课程已归档')), false);
 });
 
 test('create sends four answer shapes, omits stale options and uses shared CSRF', async () => {
@@ -95,7 +136,7 @@ test('preview contract selects one branch for each type, including both one-answ
     ['SHORT_ANSWER', { answer: '参考答案' }],
   ];
   for (const [typeCode, content] of samples) {
-    const data = { ...base, id: '7', version: 1, explanation: '', typeCode, content };
+    const data = { ...base, id: '7', version: 1, status: 'DRAFT', explanation: '', typeCode, content };
     globalThis.fetch = async () => json({ data, requestId: 'test' });
     const preview = await getPreview('42', '7', new AbortController().signal);
     assert.deepEqual(preview, data);
