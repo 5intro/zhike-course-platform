@@ -112,7 +112,7 @@ async function main() {
     await teacher.getByRole('navigation', { name: '教学空间' })
       .getByRole('link', { name: '考试', exact: true }).click();
     await teacher.waitForURL(preview.origin + '/exams');
-    await teacher.getByRole('heading', { name: '考试', exact: true }).waitFor();
+    await teacher.getByRole('heading', { level: 1, name: /^考试(?:\s*\d+)?$/ }).waitFor();
     const id = await draftAsTeacher(teacher, fixture);
     await checkStudent(student, fixture, id);
     console.log('通过：考试草稿表单、空题库提示、草稿不可见和学生路由保护');
