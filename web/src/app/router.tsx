@@ -10,6 +10,7 @@ const Account = lazy(() => import('../modules/identity/pages/AccountPage'));
 const Users = lazy(() => import('../modules/identity/pages/UsersPage'));
 const Courses = lazy(() => import('../modules/course/pages/CoursesPage'));
 const Course = lazy(() => import('../modules/course/pages/CoursePage'));
+const QuestionBank = lazy(() => import('../modules/question/pages/QuestionBankPage'));
 const Classes = lazy(() => import('../modules/classroom/pages/ClassesPage'));
 const Classroom = lazy(() => import('../modules/classroom/pages/ClassPage'));
 const Import = lazy(() => import('../modules/classroom/pages/ImportPage'));
@@ -43,6 +44,7 @@ export const router = createBrowserRouter([
     { path: 'experiments', element: wait(<Experiments/>) },
     { path: 'experiments/:id', element: wait(<Experiment/>) },
     { element: <Guard role="TEACHER"/>, children: [
+      { path: 'courses/:id/questions', element: wait(<QuestionBank/>) },
       { path: 'classes', element: wait(<Classes/>) }, { path: 'classes/:id', element: wait(<Classroom/>) }, { path: 'student-imports', element: wait(<Import/>) },
       { path: 'experiments/new', element: wait(<ExperimentEditor/>) },
       { path: 'experiments/:id/edit', element: wait(<ExperimentEditor/>) },

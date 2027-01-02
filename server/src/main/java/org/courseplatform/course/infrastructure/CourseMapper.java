@@ -9,6 +9,8 @@ public interface CourseMapper {
     String FIELDS = "c.id::text,c.code,c.term,c.title,c.intro,c.syllabus,c.status,c.version, (SELECT string_agg(u.display_name, ', ' ORDER BY u.id) FROM course_teacher ct JOIN app_user u ON u.id=ct.teacher_id WHERE ct.course_id=c.id) AS teacher_names";
     String VISIBLE = "((#{role}='TEACHER' AND EXISTS(SELECT 1 FROM course_teacher t WHERE t.course_id=c.id AND t.teacher_id=#{user})) OR (#{role}='STUDENT' AND c.status IN ('OPEN','ARCHIVED') AND EXISTS(SELECT 1 FROM enrollment e WHERE e.course_id=c.id AND e.student_id=#{user} AND e.active)))";
     @Select("SELECT " + FIELDS + " FROM course c WHERE c.id=#{id}") CourseView byId(long id);
+    // A lock wait can outlive the result of an authorization read in this session.
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
     @Select("SELECT id FROM course WHERE id=#{id} FOR UPDATE") Long lock(long id);
     @Select("SELECT EXISTS(SELECT 1 FROM course_teacher WHERE course_id=#{course} AND teacher_id=#{teacher})")
     boolean isTeacher(@Param("course") long course, @Param("teacher") long teacher);

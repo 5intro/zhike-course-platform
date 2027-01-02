@@ -51,6 +51,8 @@ async function editExperiment(teacher, origin, fixture) {
   await teacher.getByRole('button', { name: '学生成绩' }).click();
   await teacher.getByRole('heading', { name: '实验成绩' }).waitFor();
   await teacher.getByRole('cell', { name: '实验验收学生', exact: true }).waitFor();
+  await teacher.getByRole('columnheader', { name: '成绩状态', exact: true }).waitFor();
+  await teacher.getByRole('cell', { name: '未提交', exact: true }).waitFor();
   await teacher.goto(`${origin}/experiments/${experimentId}/edit`);
   await teacher.getByLabel('实验名称').fill('整数加法修订稿');
   await teacher.getByRole('button', { name: '保存草稿' }).click();
